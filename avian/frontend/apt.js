@@ -225,9 +225,14 @@
     return (h % 12 || 12) + ':' + m[2] + (h < 12 ? ' am' : ' pm');
   }
   function moreCard(title, d) {
+    // Same picture as the Atlas card uses: the bird's illustration, or the
+    // egg-nest placeholder for a bird that has not artwork
+    var needsArt = tablesReady && !DIMS[slugify(d.sci)];
+    var imageSrc = needsArt ? './nest-eggs.webp' : defaultCutoutSrc(d.sci, 1, SKETCH_VERSION, d.com);
     return '<li class="more-card" data-sci="' + escHtml(d.sci) + '">'
       + '<h3>' + title + '</h3>'
       + '<p class="more-com">' + escHtml(d.com) + '</p>'
+      + '<img class="more-img" decoding="async" src="' + escHtml(imageSrc) + '" alt="' + escHtml(d.com) + '">'
       + '<p class="more-meta">' + moreClock(d.t) + ' &middot; '
       + Math.round(d.conf * 100) + '% confidence</p>'
       + '</li>';
