@@ -73,6 +73,8 @@ link_avian_visitors_webroot() {
     "${frontend_dir}/stats-press.png"
     "${frontend_dir}/fonts"
     "${frontend_dir}/assets"
+    "$(frontend_dir}/graphs"
+    "$(frontend_dir}/graphs"
     "${repo_dir}/avian/assets/favicon.png"
     "${repo_dir}/avian/assets/favicon.png"
   )
@@ -101,6 +103,8 @@ link_avian_visitors_webroot() {
     "stats-press.png"
     "fonts"
     "assets"
+    "Graphs"
+    "graphs"
     "favicon.png"
     "favicon.ico"
   )
