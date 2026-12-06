@@ -18,24 +18,367 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   /* styles.css locks the collage page so it never scrolls; undo that here. */
   html, body { height: auto; }
   body { overflow: auto; }
-  .graphs-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+  .graphs-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
   .graphs-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; }
   .graphs-back:hover { color: var(--ink); }
-  .graphs-page h1 { font-weight: 400; margin: 16px 0 24px; color: var(--ink); }
+  .graphs-page h1 { font-weight: 400; margin: 16px 0 8px; }
+  .graphs-page h2 { font-weight: 400; font-size: 22px; margin: 0 0 4px; }
+  .graphs-sub { color: var(--ink-soft); margin: 0 0 16px; font-size: 15px; line-height: 1.4; }
   .graphs-empty { color: var(--ink-soft); }
+  .g-card { margin: 32px 0 0; padding-top: 24px; border-top: 1px solid var(--hairline); }
+  .g-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+
+  /* Range toggle */
+  .g-range { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px;
+             background: var(--control-track); box-shadow: var(--recess); }
+  .g-range button { font: inherit; font-size: 14px; color: var(--ink-soft); background: none;
+                    border: 0; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+  .g-range button[aria-pressed="true"] { background: var(--pill); color: var(--ink); box-shadow: var(--raised); }
+
+  /* Heatmap: CSS grid, one row per species, 24 hour cells + total */
+  .hm { display: grid; grid-template-columns: minmax(96px, 170px) repeat(24, minmax(0, 1fr)) 48px;
+        gap: 2px; align-items: center; font-size: 13px; }
+  .hm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+  .hm-cell { height: 22px; border-radius: 3px; background: var(--ink); position: relative; }
+  .hm-cell.zero { background: var(--hairline); opacity: .35; }
+  .hm-cell:hover, .hm-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
+  .hm-total { text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  .hm-axis { color: var(--ink-soft); font-size: 12px; text-align: left; white-space: nowrap; overflow: visible; }
+  .g-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink-soft); font-size: 13px; }
+  .g-legend .ramp { display: inline-flex; gap: 2px; }
+  .g-legend .ramp span { width: 18px; height: 12px; border-radius: 2px; background: var(--ink); }
+
+  /* Accumulation curve */
+  .acc-wrap { position: relative; }
+  .acc-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .acc-svg text { fill: var(--ink-soft); font-size: 12px; font-family: inherit; }
+  .acc-grid { stroke: var(--hairline); stroke-width: 1; }
+  .acc-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+  .acc-area { fill: var(--ink); opacity: .06; }
+  .acc-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; }
+  .acc-cross { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; }
+  .acc-hero { font-size: 40px; line-height: 1; margin: 0; }
+  .acc-hero small { font-size: 15px; color: var(--ink-soft); margin-left: 6px; }
+  .acc-new { margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .acc-new li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
+                border-bottom: 1px solid var(--hairline); }
+  .acc-new li span:last-child { color: var(--ink-soft); white-space: nowrap; }
+
+  /* Shared tooltip */
+  .g-tip { position: fixed; pointer-events: none; z-index: 50; max-width: 260px;
+           background: var(--paper); color: var(--ink); box-shadow: var(--edge-lg);
+           border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.35; display: none; }
+  .g-tip b { font-weight: 600; }
+  .g-tip .muted { color: var(--ink-soft); }
+
+  @media (max-width: 560px) {
+    .hm { grid-template-columns: 92px repeat(24, minmax(0, 1fr)) 36px; font-size: 12px; gap: 1px; }
+    .hm-cell { height: 18px; border-radius: 2px; }
+  }
 </style>
 </head>
 <body>
 <main class="graphs-page">
   <a class="graphs-back" href="/">&larr; collage</a>
   <h1>Graphs</h1>
-  <div id="graphs">
-    <p class="graphs-empty">graphs coming soon</p>
-  </div>
+  <p class="graphs-sub" id="g-intro">What the station has been hearing.</p>
+
+  <section class="g-card" aria-labelledby="hm-title">
+    <div class="g-head">
+      <div>
+        <h2 id="hm-title">When each bird sings</h2>
+        <p class="graphs-sub" id="hm-sub">Detections by hour of day for the most-heard species.</p>
+      </div>
+      <div class="g-range" role="group" aria-label="Time range">
+        <button type="button" data-days="7">7 days</button>
+        <button type="button" data-days="14">14 days</button>
+        <button type="button" data-days="90" aria-pressed="true">All</button>
+      </div>
+    </div>
+    <div id="hm" class="hm" role="table" aria-label="Detections by species and hour of day"></div>
+    <div class="g-legend" aria-hidden="true">
+      <span>quieter</span>
+      <span class="ramp"><span style="opacity:.12"></span><span style="opacity:.3"></span><span style="opacity:.5"></span><span style="opacity:.72"></span><span style="opacity:.95"></span></span>
+      <span>that bird's busiest hour</span>
+    </div>
+  </section>
+
+  <section class="g-card" aria-labelledby="acc-title">
+    <div class="g-head">
+      <div>
+        <h2 id="acc-title">Species tally</h2>
+        <p class="graphs-sub">Total different species heard since the station started. Each step is a new visitor.</p>
+      </div>
+      <p class="acc-hero" id="acc-hero"></p>
+    </div>
+    <div class="acc-wrap"><svg id="acc" class="acc-svg" role="img" aria-labelledby="acc-title"></svg></div>
+    <ul class="acc-new" id="acc-new" aria-label="Newest arrivals"></ul>
+  </section>
 </main>
+<div class="g-tip" id="g-tip" role="tooltip"></div>
+
 <script>
-  // Fill #graphs here. Data comes from the same API the collage uses,
-  // e.g. fetch('/avian/api/birdnet-api.php?action=recent&hours=24')
+(function () {
+  'use strict';
+  var API = '/avian/api/birdnet-api.php';
+  var tip = document.getElementById('g-tip');
+
+  // ---------- helpers ----------
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function getJSON(params) {
+    return fetch(API + '?' + new URLSearchParams(params), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function hourLabel(h) {
+    if (h === 0) return '12a';
+    if (h === 12) return '12p';
+    return h < 12 ? h + 'a' : (h - 12) + 'p';
+  }
+  function hourRange(h) {
+    var f = function (x) { x = x % 24; var ap = x < 12 ? 'am' : 'pm'; var v = x % 12 || 12; return v + ap; };
+    return f(h) + '–' + f(h + 1);
+  }
+  // Dates are station-local "YYYY-MM-DD"; build them at noon UTC so a
+  // browser in another timezone never shifts them by a day.
+  function parseDay(s) { return new Date(s.slice(0, 10) + 'T12:00:00Z'); }
+  function dayKey(d) { return d.toISOString().slice(0, 10); }
+  var fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  function nice(s) { return fmtDay.format(parseDay(s)); }
+
+  function showTip(evt, html) {
+    tip.innerHTML = html;
+    tip.style.display = 'block';
+    var x = evt.clientX + 14, y = evt.clientY + 14;
+    var r = tip.getBoundingClientRect();
+    if (x + r.width > window.innerWidth - 8) x = evt.clientX - r.width - 14;
+    if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+  }
+  function hideTip() { tip.style.display = 'none'; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ---------- 1. species x hour heatmap ----------
+  var hm = document.getElementById('hm');
+  var hmSub = document.getElementById('hm-sub');
+  var rangeButtons = document.querySelectorAll('.g-range button');
+  var firstDay = null; // filled in by the lifelist call, for the "All" label
+
+  function renderHeatmap(data, days) {
+    hm.textContent = '';
+    var species = data.species || [];
+    if (!species.length) {
+      hm.appendChild(el('p', 'graphs-empty', 'No detections in this range yet.'));
+      hm.style.display = 'block';
+      return;
+    }
+    hm.style.display = '';
+
+    // Axis row
+    hm.appendChild(el('div', 'hm-axis', ''));
+    for (var h = 0; h < 24; h++) {
+      hm.appendChild(el('div', 'hm-axis', h % 3 === 0 ? hourLabel(h) : ''));
+    }
+    hm.appendChild(el('div', 'hm-axis hm-total', 'total'));
+
+    species.forEach(function (sp) {
+      var counts = new Array(24).fill(0);
+      sp.hours.forEach(function (x) { counts[x.hour] = x.n; });
+      var max = Math.max.apply(null, counts) || 1;
+      var peak = counts.indexOf(max);
+
+      var row = el('div', 'hm-name', sp.com);
+      row.title = sp.com + ' (' + sp.sci + ')';
+      row.setAttribute('role', 'rowheader');
+      hm.appendChild(row);
+
+      counts.forEach(function (n, hr) {
+        var c = el('div', 'hm-cell' + (n ? '' : ' zero'));
+        // Each row is scaled to its own busiest hour, so quiet species still
+        // show the shape of their day. sqrt keeps small counts visible.
+        if (n) c.style.opacity = (0.12 + 0.83 * Math.sqrt(n / max)).toFixed(3);
+        c.tabIndex = n ? 0 : -1;
+        c.setAttribute('role', 'cell');
+        c.setAttribute('aria-label', sp.com + ', ' + hourRange(hr) + ': ' + n + ' detections');
+        var html = '<b>' + esc(sp.com) + '</b><br>' + hourRange(hr) + '<br>' +
+          n + ' detection' + (n === 1 ? '' : 's') +
+          (hr === peak && n ? ' <span class="muted">· busiest hour</span>' : '');
+        c.addEventListener('mousemove', function (e) { showTip(e, html); });
+        c.addEventListener('mouseleave', hideTip);
+        c.addEventListener('focus', function () {
+          var r = c.getBoundingClientRect();
+          showTip({ clientX: r.right, clientY: r.bottom }, html);
+        });
+        c.addEventListener('blur', hideTip);
+        hm.appendChild(c);
+      });
+      hm.appendChild(el('div', 'hm-total', sp.total.toLocaleString()));
+    });
+
+    var label = days >= 90
+      ? (firstDay ? 'since ' + nice(firstDay) : 'all recorded days')
+      : 'the last ' + days + ' days';
+    hmSub.textContent = 'Detections by hour of day for the ' + species.length +
+      ' most-heard species, ' + label + '. Stronger shading means busier for that bird.';
+  }
+
+  function loadHeatmap(days) {
+    rangeButtons.forEach(function (b) {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
+    });
+    return getJSON({ action: 'hourly', days: days, limit: 20 })
+      .then(function (d) { renderHeatmap(d, days); })
+      .catch(function () {
+        hm.textContent = '';
+        hm.appendChild(el('p', 'graphs-empty', 'Could not load detections.'));
+        hm.style.display = 'block';
+      });
+  }
+  rangeButtons.forEach(function (b) {
+    b.addEventListener('click', function () { loadHeatmap(Number(b.dataset.days)); });
+  });
+
+  // ---------- 2. species accumulation curve ----------
+  var acc = document.getElementById('acc');
+  var accData = null;
+
+  function renderAccumulation() {
+    if (!accData) return;
+    var steps = accData.steps, start = accData.start, end = accData.end;
+    var W = Math.max(320, acc.parentNode.clientWidth), H = W < 560 ? 220 : 280;
+    var m = { t: 12, r: 16, b: 28, l: 36 };
+    var iw = W - m.l - m.r, ih = H - m.t - m.b;
+    acc.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    acc.textContent = '';
+
+    var span = Math.max(1, (end - start) / 864e5);
+    var total = steps[steps.length - 1].total;
+    var yTicks = 4, yStep = Math.max(1, Math.ceil(total / yTicks));
+    var yMax = yStep * yTicks;   // whole-number ticks
+    var X = function (d) { return m.l + ((d - start) / 864e5) / span * iw; };
+    var Y = function (v) { return m.t + ih - v / yMax * ih; };
+
+    // gridlines + y labels
+    for (var i = 0; i <= yTicks; i++) {
+      var v = yStep * i;
+      acc.appendChild(svgEl('line', { class: 'acc-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
+      var t = svgEl('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end' });
+      t.textContent = v; acc.appendChild(t);
+    }
+    // x labels: at most ~6 (4 on phones) so they never collide
+    var every = Math.max(1, Math.ceil(span / (W < 560 ? 4 : 6)));
+    for (var dd = 0; dd <= span; dd += every) {
+      var day = new Date(start.getTime() + dd * 864e5);
+      var tx = svgEl('text', { x: X(day), y: H - 6, 'text-anchor': dd === 0 ? 'start' : 'middle' });
+      tx.textContent = fmtDay.format(day); acc.appendChild(tx);
+    }
+
+    // step path: flat until the day a new species arrives, then up
+    var pts = [[X(start), Y(0)]];
+    steps.forEach(function (s) {
+      pts.push([X(s.date), pts[pts.length - 1][1]]);
+      pts.push([X(s.date), Y(s.total)]);
+    });
+    pts.push([X(end), Y(total)]);
+    var d = 'M' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L');
+    acc.appendChild(svgEl('path', { class: 'acc-area', d: d + 'L' + X(end).toFixed(1) + ',' + Y(0) + 'L' + X(start).toFixed(1) + ',' + Y(0) + 'Z' }));
+    acc.appendChild(svgEl('path', { class: 'acc-line', d: d }));
+
+    // dots on arrival days (r=4 → 8px marker)
+    steps.forEach(function (s) {
+      acc.appendChild(svgEl('circle', { class: 'acc-dot', cx: X(s.date), cy: Y(s.total), r: 4 }));
+    });
+
+    // crosshair + tooltip: snap to the nearest day
+    var cross = svgEl('line', { class: 'acc-cross', y1: m.t, y2: m.t + ih, visibility: 'hidden' });
+    acc.appendChild(cross);
+    var hit = svgEl('rect', { x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent' });
+    acc.appendChild(hit);
+    hit.addEventListener('mousemove', function (e) {
+      var r = acc.getBoundingClientRect();
+      var px = (e.clientX - r.left) * (W / r.width);
+      var di = Math.round((px - m.l) / iw * span);
+      di = Math.max(0, Math.min(Math.round(span), di));
+      var day = new Date(start.getTime() + di * 864e5), key = dayKey(day);
+      var sofar = 0, today = null;
+      steps.forEach(function (s) { if (s.key <= key) sofar = s.total; if (s.key === key) today = s; });
+      cross.setAttribute('x1', X(day)); cross.setAttribute('x2', X(day));
+      cross.setAttribute('visibility', 'visible');
+      var html = '<b>' + fmtDay.format(day) + '</b><br>' + sofar + ' species so far';
+      if (today) html += '<br><span class="muted">New:</span> ' + today.names.map(esc).join(', ');
+      showTip(e, html);
+    });
+    hit.addEventListener('mouseleave', function () { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+  }
+
+  function loadAccumulation(stationToday) {
+    return getJSON({ action: 'lifelist' }).then(function (d) {
+      var list = (d.species || []).filter(function (s) { return s.first_seen; });
+      var hero = document.getElementById('acc-hero');
+      if (!list.length) { hero.textContent = '0'; return; }
+
+      // group first sightings by day
+      var byDay = {};
+      list.forEach(function (s) {
+        var k = s.first_seen.slice(0, 10);
+        (byDay[k] = byDay[k] || []).push(s.com);
+      });
+      var keys = Object.keys(byDay).sort(), total = 0;
+      var steps = keys.map(function (k) {
+        total += byDay[k].length;
+        return { key: k, date: parseDay(k), names: byDay[k], total: total };
+      });
+      firstDay = keys[0];
+      var start = parseDay(keys[0]);
+      var endKey = stationToday && stationToday > keys[keys.length - 1] ? stationToday : keys[keys.length - 1];
+      var end = parseDay(endKey);
+      accData = { steps: steps, start: start, end: end };
+      var nDays = Math.round((end - start) / 864e5) + 1;
+
+      hero.innerHTML = total + '<small>species in ' + nDays + ' day' + (nDays === 1 ? '' : 's') + '</small>';
+      document.getElementById('g-intro').textContent =
+        'What the station has heard since ' + nice(keys[0]) + '.';
+      renderAccumulation();
+
+      // newest arrivals list
+      var ul = document.getElementById('acc-new');
+      ul.textContent = '';
+      list.slice().sort(function (a, b) { return a.first_seen < b.first_seen ? 1 : -1; })
+        .slice(0, 5).forEach(function (s) {
+          var li = el('li');
+          li.appendChild(el('span', '', s.com));
+          li.appendChild(el('span', '', 'first heard ' + nice(s.first_seen)));
+          ul.appendChild(li);
+        });
+    }).catch(function () {
+      document.getElementById('acc-hero').textContent = '';
+      acc.replaceWith(el('p', 'graphs-empty', 'Could not load the species list.'));
+    });
+  }
+
+  var resizeT;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeT); resizeT = setTimeout(renderAccumulation, 120);
+  });
+
+  // The heatmap response carries the station's local date; use it so the
+  // tally runs through today even on a day with no new species.
+  getJSON({ action: 'hourly', days: 90, limit: 20 })
+    .then(function (d) {
+      return loadAccumulation(d.station_date).then(function () { renderHeatmap(d, 90); });
+    })
+    .catch(function () { loadHeatmap(90); loadAccumulation(null); });
+})();
 </script>
 </body>
 </html>

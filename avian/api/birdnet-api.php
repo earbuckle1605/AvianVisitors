@@ -8,6 +8,7 @@
 //   recent      - &hours=N (default 24): species heard in the window
 //   rhythm      - &hours=N: minute-by-minute rhythm for the selected window
 //   hourly      - species-by-hour ledger for one calendar day
+//                  (&days=N, 1-90: sum the N days ending on that date)
 //   species     - &sci=<sci_name>: per-species detail page
 //   timeseries  - &days=N: daily detection counts per species
 //   firstseen   - every species' earliest detection
@@ -624,15 +625,23 @@ switch ($action) {
         $today = $ctx['today'];
         $date = $ctx['date'];
         $limit = max(1, min(30, (int)($_GET['limit'] ?? 15)));
+        // Optional &days=N widens the ledger to the N calendar days ending on
+        // $date (the /Graphs time-of-day heatmap). Without it the query is
+        // unchanged: exactly one day. $days is an int clamped to 1..90, so
+        // interpolating it into the SQL below is safe.
+        $days = max(1, min(90, (int)($_GET['days'] ?? 1)));
+        $range = $days === 1
+            ? "Date = :d"
+            : "Date > DATE(:d,'-".$days." day') AND Date <= :d";
         $rs = rows($db,
           "WITH top AS ( "
-        . "  SELECT Sci_Name FROM detections WHERE Date = :d "
+        . "  SELECT Sci_Name FROM detections WHERE ".$range." "
         . "  GROUP BY Sci_Name ORDER BY COUNT(*) DESC, Sci_Name ASC LIMIT :lim "
         . ") "
         . "SELECT d.Sci_Name AS sci, d.Com_Name AS com, "
         . "       CAST(strftime('%H', d.Time) AS INT) AS hour, COUNT(*) AS n "
         . "FROM detections d JOIN top ON top.Sci_Name = d.Sci_Name "
-        . "WHERE d.Date = :d GROUP BY d.Sci_Name, hour",
+        . "WHERE d.".$range." GROUP BY d.Sci_Name, hour",
           [':d' => $date, ':lim' => $limit]
         );
         // Pivot to one entry per species, ordered by the day's total.
@@ -651,6 +660,7 @@ switch ($action) {
         });
         birdnetRespond($db, $educatorScope, [
             'date'    => $date,
+            'days'    => $days,
             'station_date' => $today,
             'is_today' => $date === $today,
             'anchor_hour' => $date === $today
