@@ -19,7 +19,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   html, body { height: auto; }
   body { overflow: auto; }
   :root { --hm-lo: #f7dcaa; --hm-hi: #9c3a0c;}
-  :root [data-theme="dark"] { --hm-lo: #3f2a16; --hm-hi: #ffc266}
+  :root [data-theme="dark"] { --hm-lo: #3f2a16; --hm-hi: #ffc266;}
   .graphs-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
   .graphs-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; }
   .graphs-back:hover { color: var(--ink); }
@@ -41,7 +41,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .hm { display: grid; grid-template-columns: minmax(96px, 170px) repeat(24, minmax(0, 1fr)) 48px;
         gap: 2px; align-items: center; font-size: 13px; }
   .hm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
-  .hm-cell { height: 22px; border-radius: 3px; position: relative; background: color-mix(in oklab, var(--hm-hi) var(--p, 100%) var(--hm-l));}
+  .hm-cell { height: 22px; border-radius: 3px; position: relative; background: color-mix(in oklab, var(--hm-hi) var(--p, 100%), var(--hm-l));}
   .hm-cell.zero { background: var(--hairline); opacity: .35; }
   .hm-cell:hover, .hm-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
   .hm-total { text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
