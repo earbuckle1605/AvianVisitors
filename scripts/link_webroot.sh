@@ -75,6 +75,8 @@ link_avian_visitors_webroot() {
     "${frontend_dir}/assets"
     "${frontend_dir}/graphs"
     "${frontend_dir}/graphs"
+    "${frontend_dir}/lifelist"
+    "${frontend_dir}/lifelist"
     "${repo_dir}/avian/assets/favicon.png"
     "${repo_dir}/avian/assets/favicon.png"
   )
@@ -105,6 +107,8 @@ link_avian_visitors_webroot() {
     "assets"
     "Graphs"
     "graphs"
+    "LifeList"
+    "lifelist"
     "favicon.png"
     "favicon.ico"
   )

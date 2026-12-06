@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Life List - Our Bird Friends</title>
+<link rel="icon" type="image/png" href="/favicon.png?v=3">
+<!-- Same light/dark resolver as the main page, so the theme matches. -->
+<script>(function(){var d=document.documentElement,q='(prefers-color-scheme: dark)';
+function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matches?'dark':'light';}catch(e){return'light';}}
+function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
+var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
+<!-- Absolute paths: this page lives at /LifeList/. -->
+<link rel="stylesheet" href="/styles.css?v=r201">
+<style>
+  /* styles.css locks the collage page so it never scrolls; undo that here. */
+  html, body { height: auto; }
+  body { overflow: auto; }
+  .ll-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
+  .ll-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; margin-right: 16px; }
+  .ll-back:hover { color: var(--ink); }
+  .ll-page h1 { font-weight: 400; margin: 16px 0 8px; }
+  .ll-page h2 { font-weight: 400; font-size: 22px; margin: 0 0 4px; }
+  .ll-sub { color: var(--ink-soft); margin: 0 0 16px; font-size: 15px; line-height: 1.4; }
+  .ll-card { margin: 32px 0 0; padding-top: 24px; border-top: 1px solid var(--hairline); }
+
+  .ll-stats { display: flex; flex-wrap: wrap; gap: 28px; margin: 20px 0 0; }
+  .ll-stat b { display: block; font-size: 40px; font-weight: 400; line-height: 1; }
+  .ll-stat span { color: var(--ink-soft); font-size: 14px; }
+
+  .ll-list { margin: 12px 0 0; padding: 0; list-style: none; font-size: 15px; }
+  .ll-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px;
+                padding: 8px 0; border-bottom: 1px solid var(--hairline); }
+  .ll-name i { color: var(--ink-soft); font-size: 13px; margin-left: 6px; }
+  .ll-meta { color: var(--ink-soft); font-size: 13px; text-align: right; white-space: nowrap; }
+  .ll-empty { color: var(--ink-soft); }
+  .ll-note { color: var(--ink-soft); font-size: 13px; margin-top: 10px; }
+
+  @media (max-width: 560px) {
+    .ll-list li { grid-template-columns: 1fr; }
+    .ll-meta { text-align: left; }
+    .ll-name i { display: block; margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="ll-page">
+  <a class="ll-back" href="/">&larr; collage</a>
+  <a class="ll-back" href="/Graphs/">graphs</a>
+  <h1>Life List</h1>
+  <p class="ll-sub" id="ll-intro">My eBird and Merlin life list, side by side with what the station hears.</p>
+  <div class="ll-stats" aria-live="polite">
+    <div class="ll-stat"><b id="st-life">&ndash;</b><span>life-list species</span></div>
+    <div class="ll-stat"><b id="st-both">&ndash;</b><span>also heard here</span></div>
+    <div class="ll-stat"><b id="st-new">&ndash;</b><span>heard here, not on the list yet</span></div>
+  </div>
+
+  <section class="ll-card" aria-labelledby="new-title">
+    <h2 id="new-title">Heard here, not on the list yet</h2>
+    <p class="ll-sub">Birds the station has picked up that I haven't logged in eBird. Worth a look outside.</p>
+    <ul class="ll-list" id="ll-new"><li class="ll-empty">loading birds...</li></ul>
+    <p class="ll-note" id="ll-new-note" hidden></p>
+  </section>
+
+  <section class="ll-card" aria-labelledby="both-title">
+    <h2 id="both-title">On the list and heard here</h2>
+    <ul class="ll-list" id="ll-both"><li class="ll-empty">loading birds...</li></ul>
+  </section>
+
+  <section class="ll-card" aria-labelledby="away-title">
+    <h2 id="away-title">On the list, not heard here</h2>
+    <p class="ll-sub">Seen somewhere else, so far.</p>
+    <ul class="ll-list" id="ll-away"><li class="ll-empty">loading birds...</li></ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var API = '/avian/api/birdnet-api.php';
+  var LIFE = '/LifeList/ebird.json';
+  // Station species heard only at low confidence are often misidentifications;
+  // keep them out of the "not on the list yet" section.
+  var MIN_CONF = 0.7;
+
+  function getJSON(url) {
+    return fetch(url, { credentials: 'same-origin', cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  // Dates are "YYYY-MM-DD"; build them at noon UTC so no timezone shifts them.
+  var fmtDay = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  function nice(s) { return s ? fmtDay.format(new Date(String(s).slice(0, 10) + 'T12:00:00Z')) : ''; }
+  function key(sci) { return String(sci || '').trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase(); }
+  function regions(list) { return (list || []).map(function (r) { return r.replace(/^US-/, ''); }).join(', '); }
+
+  function row(com, sci, meta) {
+    var li = el('li');
+    var name = el('span', 'll-name', com);
+    name.appendChild(el('i', null, sci));
+    li.appendChild(name);
+    li.appendChild(el('span', 'll-meta', meta));
+    return li;
+  }
+  function fill(id, items, render, emptyText) {
+    var ul = document.getElementById(id);
+    ul.textContent = '';
+    if (!items.length) { ul.appendChild(el('li', 'll-empty', emptyText)); return; }
+    items.forEach(function (x) { ul.appendChild(render(x)); });
+  }
+  function calls(n) { n = Number(n) || 0; return n.toLocaleString() + (n === 1 ? ' call' : ' calls'); }
+
+  Promise.all([getJSON(LIFE), getJSON(API + '?action=lifelist')])
+    .then(function (res) {
+      var life = res[0].species || [], station = res[1].species || [];
+      var heard = {};
+      station.forEach(function (s) { heard[key(s.sci)] = s; });
+      var listed = {};
+      life.forEach(function (s) { listed[key(s.sci)] = true; });
+
+      var both = [], away = [];
+      life.forEach(function (s) { (heard[key(s.sci)] ? both : away).push(s); });
+      var fresh = station.filter(function (s) { return !listed[key(s.sci)]; });
+      var shaky = fresh.filter(function (s) { return Number(s.best_conf) < MIN_CONF; }).length;
+      fresh = fresh.filter(function (s) { return Number(s.best_conf) >= MIN_CONF; })
+                   .sort(function (a, b) { return b.n - a.n; });
+
+      document.getElementById('st-life').textContent = life.length;
+      document.getElementById('st-both').textContent = both.length;
+      document.getElementById('st-new').textContent = fresh.length;
+      if (res[0].imported) {
+        document.getElementById('ll-intro').textContent +=
+          ' List updated ' + nice(res[0].imported) + '.';
+      }
+
+      fill('ll-new', fresh, function (s) {
+        return row(s.com, s.sci, calls(s.n) + ' · first heard ' + nice(s.first_seen) +
+          ' · last ' + nice(s.last_seen));
+      }, 'Nothing new. Every bird the station has heard is already on the list.');
+      if (shaky) {
+        var note = document.getElementById('ll-new-note');
+        note.hidden = false;
+        note.textContent = shaky + ' more heard only at low confidence (under ' +
+          Math.round(MIN_CONF * 100) + '%) are left out.';
+      }
+      fill('ll-both', both, function (s) {
+        var st = heard[key(s.sci)];
+        return row(s.com, s.sci, 'first seen ' + nice(s.first) + ' · ' + calls(st.n) + ' here');
+      }, 'None yet.');
+      fill('ll-away', away, function (s) {
+        return row(s.com, s.sci, 'first seen ' + nice(s.first) + (s.regions && s.regions.length ? ' · ' + regions(s.regions) : ''));
+      }, 'None. The station has heard every bird on the list.');
+    })
+    .catch(function () {
+      ['ll-new', 'll-both', 'll-away'].forEach(function (id) {
+        fill(id, [], null, 'The life list has not been imported yet, or the station is unreachable.');
+      });
+    });
+})();
+</script>
+</body>
+</html>
