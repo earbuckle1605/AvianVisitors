@@ -18,6 +18,8 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   /* styles.css locks the collage page so it never scrolls; undo that here. */
   html, body { height: auto; }
   body { overflow: auto; }
+  :root { --hm-lo #f7dcaa; --hm-hi: #9c3a0c;}
+  :root [data-theme="dark"] { --hm-lo: #3f2a16; --hm-hi: #ffc266}
   .graphs-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
   .graphs-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; }
   .graphs-back:hover { color: var(--ink); }
@@ -39,14 +41,16 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .hm { display: grid; grid-template-columns: minmax(96px, 170px) repeat(24, minmax(0, 1fr)) 48px;
         gap: 2px; align-items: center; font-size: 13px; }
   .hm-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
-  .hm-cell { height: 22px; border-radius: 3px; background: var(--ink); position: relative; }
+  .hm-cell { height: 22px; border-radius: 3px; position: relative; background: color-mix(in oklab, var(--hm-hi) var(--p, 100%) var(--hm-l));}
   .hm-cell.zero { background: var(--hairline); opacity: .35; }
   .hm-cell:hover, .hm-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
   .hm-total { text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
   .hm-axis { color: var(--ink-soft); font-size: 12px; text-align: left; white-space: nowrap; overflow: visible; }
   .g-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink-soft); font-size: 13px; }
   .g-legend .ramp { display: inline-flex; gap: 2px; }
-  .g-legend .ramp span { width: 18px; height: 12px; border-radius: 2px; background: var(--ink); }
+  .g-legend .ramp span { width: 18px; height: 12px; border-radius: 2px;
+                         background: color-mix(in oklab, var(--hm-hi) var(--p), var(--hm-lo)); }
+  .g-legend .ramp span.none { background: var(--hairline); opacity: .35; margin-right: 6px; }
 
   /* Accumulation curve */
   .acc-wrap { position: relative; }
@@ -97,8 +101,9 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     </div>
     <div id="hm" class="hm" role="table" aria-label="Detections by species and hour of day"></div>
     <div class="g-legend" aria-hidden="true">
-      <span>quieter</span>
-      <span class="ramp"><span style="opacity:.12"></span><span style="opacity:.3"></span><span style="opacity:.5"></span><span style="opacity:.72"></span><span style="opacity:.95"></span></span>
+            <span class="ramp"><span class="none"></span></span><span>none</span>
+      <span style="margin-left:10px">quieter</span>
+      <span class="ramp"><span style="--p:0%"></span><span style="--p:25%"></span><span style="--p:50%"></span><span style="--p:75%"></span><span style="--p:100%"></span></span>
       <span>that bird's busiest hour</span>
     </div>
   </section>
@@ -206,7 +211,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
         var c = el('div', 'hm-cell' + (n ? '' : ' zero'));
         // Each row is scaled to its own busiest hour, so quiet species still
         // show the shape of their day. sqrt keeps small counts visible.
-        if (n) c.style.opacity = (0.12 + 0.83 * Math.sqrt(n / max)).toFixed(3);
+        if (n) c.style.setProperty('--p', (100 * Math.sqrt(n / max)).toFixed(1) + '%');
         c.tabIndex = n ? 0 : -1;
         c.setAttribute('role', 'cell');
         c.setAttribute('aria-label', sp.com + ', ' + hourRange(hr) + ': ' + n + ' detections');
