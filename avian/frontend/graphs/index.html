@@ -231,7 +231,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
 
   function renderHeatmap(data, days) {
     hm.textContent = '';
-    sun = date.sun || null;
+    sun = data.sun || null;
     var species = data.species || [];
     if (!species.length) {
       hm.appendChild(el('p', 'graphs-empty', 'No detections in this range yet.'));
