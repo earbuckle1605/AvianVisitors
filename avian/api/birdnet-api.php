@@ -8,7 +8,8 @@
 //   recent      - &hours=N (default 24): species heard in the window
 //   rhythm      - &hours=N: minute-by-minute rhythm for the selected window
 //   hourly      - species-by-hour ledger for one calendar day
-//                  (&days=N, 1-90: sum the N days ending on that date)
+//                  (&days=N, 1-90: sum the N days ending on that date;
+//                   &sun=1 adds sunrise/sunset times - never coordinates)
 //   species     - &sci=<sci_name>: per-species detail page
 //   timeseries  - &days=N: daily detection counts per species
 //   firstseen   - every species' earliest detection
@@ -66,6 +67,54 @@ function publicSiteName(string $path): string {
         }
     }
     return $value !== '' ? $value : 'BirdNET-Pi';
+}
+
+// Sunrise/sunset for the /Graphs heatmap. The station's coordinates stay
+// on the Pi: only the resulting clock times (as decimal hours, e.g. 7.33 =
+// 7:20) are returned, never LATITUDE/LONGITUDE themselves.
+function publicConfigNumber(string $path, string $key, float $min, float $max): ?float {
+    if (!is_readable($path) || is_dir($path)) return null;
+    $lines = @file($path, FILE_IGNORE_NEW_LINES);
+    if (!is_array($lines)) return null;
+    $value = null;
+    $pattern = '/^\s*(?:export\s+)?'.preg_quote($key, '/').'\s*=\s*["\']?(-?[0-9]+(?:\.[0-9]+)?)["\']?\s*(?:#.*)?$/';
+    foreach ($lines as $line) {
+        if (preg_match($pattern, $line, $match) === 1) $value = (float)$match[1];
+    }
+    return ($value !== null && $value >= $min && $value <= $max) ? $value : null;
+}
+
+// $firstDate..$lastDate are station-local 'Y-m-d'. Times are converted to
+// local hours with SQLite's 'localtime' - the same clock the detection rows
+// were written against - so the lines line up with the heatmap's hours.
+function sunTimes(SQLite3 $db, string $confPath, string $firstDate, string $lastDate): ?array {
+    $lat = publicConfigNumber($confPath, 'LATITUDE', -90, 90);
+    $lon = publicConfigNumber($confPath, 'LONGITUDE', -180, 180);
+    if ($lat === null || $lon === null || ($lat == 0.0 && $lon == 0.0)) return null;
+    $toLocalHours = function (int $ts) use ($db): float {
+        $r = one($db, "SELECT CAST(strftime('%H',:t,'unixepoch','localtime') AS INT) AS h, "
+                    . "CAST(strftime('%M',:t,'unixepoch','localtime') AS INT) AS m", [':t' => $ts]);
+        return round(((int)$r['h']) + ((int)$r['m']) / 60, 3);
+    };
+    $rise = []; $set = [];
+    $day = new DateTimeImmutable($firstDate.' 12:00:00', new DateTimeZone('UTC'));
+    $end = new DateTimeImmutable($lastDate.' 12:00:00', new DateTimeZone('UTC'));
+    for ($guard = 0; $day <= $end && $guard < 100; $guard++, $day = $day->modify('+1 day')) {
+        // Ask about solar noon at the station, so the right day is used
+        // whatever PHP's own timezone is.
+        $noon = $day->getTimestamp() - (int)round($lon / 15 * 3600);
+        $info = date_sun_info($noon, $lat, $lon);
+        // true/false here means the sun never sets/rises (polar day/night).
+        if (!is_int($info['sunrise'] ?? null) || !is_int($info['sunset'] ?? null)) continue;
+        $rise[] = $toLocalHours($info['sunrise']);
+        $set[]  = $toLocalHours($info['sunset']);
+    }
+    if (!$rise) return null;
+    return [
+        'rise' => end($rise), 'set' => end($set),       // the last day in the range
+        'rise_min' => min($rise), 'rise_max' => max($rise),
+        'set_min'  => min($set),  'set_max'  => max($set),
+    ];
 }
 
 function publicConfigFlag(string $path, string $key): bool {
@@ -658,9 +707,17 @@ switch ($action) {
         usort($species, function ($a, $b) {
             return $b['total'] <=> $a['total'] ?: strcmp($a['sci'], $b['sci']);
         });
+        // Sun lines cover the days that actually have detections in range,
+        // so "All" on a young station doesn't stretch back 90 empty days.
+        $sun = null;
+        if (isset($_GET['sun'])) {
+            $first = one($db, "SELECT MIN(Date) AS d FROM detections WHERE ".$range, [':d' => $date])['d'] ?? null;
+            $sun = sunTimes($db, $CONF_PATH, is_string($first) ? $first : $date, $date);
+        }
         birdnetRespond($db, $educatorScope, [
             'date'    => $date,
             'days'    => $days,
+            'sun'     => $sun,
             'station_date' => $today,
             'is_today' => $date === $today,
             'anchor_hour' => $date === $today

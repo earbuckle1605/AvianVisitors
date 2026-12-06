@@ -46,6 +46,16 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .hm-cell:hover, .hm-cell:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 1; }
   .hm-total { text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
   .hm-axis { color: var(--ink-soft); font-size: 12px; text-align: left; white-space: nowrap; overflow: visible; }
+  /* Sunrise / sunset overlay. Sits on top of the grid (pointer-events: none
+     so cell tooltips still work); positions are measured from the cells. */
+  .hm-wrap { position: relative; padding-top: 20px; }
+  .hm-sun { position: absolute; inset: 0; pointer-events: none; }
+  .hm-sun-line { position: absolute; width: 2px; margin-left: -1px;
+                 background: repeating-linear-gradient(var(--ink) 0 4px, transparent 4px 7px);
+                 box-shadow: 0 0 0 1px var(--paper); }
+  .hm-sun-band { position: absolute; background: var(--ink); opacity: .08; border-radius: 2px; }
+  .hm-sun-label { position: absolute; top: 0; transform: translateX(-50%);
+                  font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
   .g-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink-soft); font-size: 13px; }
   .g-legend .ramp { display: inline-flex; gap: 2px; }
   .g-legend .ramp span { width: 18px; height: 12px; border-radius: 2px;
@@ -99,7 +109,10 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
         <button type="button" data-days="90" aria-pressed="true">All</button>
       </div>
     </div>
-    <div id="hm" class="hm" role="table" aria-label="Detections by species and hour of day"></div>
+    <div class="hm-wrap">
+      <div id="hm" class="hm" role="table" aria-label="Detections by species and hour of day"></div>
+      <div id="hm-sun" class="hm-sun" aria-hidden="true"></div>
+    </div>
     <div class="g-legend" aria-hidden="true">
             <span class="ramp"><span class="none"></span></span><span>none</span>
       <span style="margin-left:10px">quieter</span>
@@ -178,9 +191,47 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   var hmSub = document.getElementById('hm-sub');
   var rangeButtons = document.querySelectorAll('.g-range button');
   var firstDay = null; // filled in by the lifelist call, for the "All" label
+  var hmSun = document.getElementById('hm-sun');
+  var sun = null;      // sunrise/sunset hours for the current range, from the API
+
+  // 7.333 -> "7:20a"
+  function clock(h) {
+    var hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+    if (mm === 60) { hh += 1; mm = 0; }
+    var ap = hh % 24 < 12 ? 'a' : 'p';
+    return ((hh % 12) || 12) + ':' + (mm < 10 ? '0' : '') + mm + ap;
+  }
+
+  // Draw the sunrise/sunset lines over the grid. Hour h's cell spans h..h+1,
+  // so 7.33 lands a third of the way into the 7a column.
+  function placeSun() {
+    hmSun.textContent = '';
+    var cells = hm.querySelectorAll('.hm-cell');
+    if (!sun || cells.length < 24) return;
+    var c0 = cells[0], c23 = cells[23], last = cells[cells.length - 1];
+    var x0 = c0.offsetLeft, x1 = c23.offsetLeft + c23.offsetWidth;
+    var top = c0.offsetTop, bottom = last.offsetTop + last.offsetHeight;
+    var X = function (h) { return x0 + h / 24 * (x1 - x0); };
+    function put(cls, css, text) {
+      var d = el('div', cls, text);
+      for (var k in css) d.style[k] = css[k];
+      hmSun.appendChild(d);
+    }
+    [['sunrise', sun.rise, sun.rise_min, sun.rise_max],
+     ['sunset',  sun.set,  sun.set_min,  sun.set_max]].forEach(function (s) {
+      // Faint band = how far it moved over the range (skip if under ~3 min).
+      if (s[3] - s[2] > 0.05) {
+        put('hm-sun-band', { left: X(s[2]) + 'px', width: (X(s[3]) - X(s[2])) + 'px',
+                             top: top + 'px', height: (bottom - top) + 'px' });
+      }
+      put('hm-sun-line', { left: X(s[1]) + 'px', top: (top - 4) + 'px', height: (bottom - top + 4) + 'px' });
+      put('hm-sun-label', { left: X(s[1]) + 'px' }, s[0] + ' ' + clock(s[1]));
+    });
+  } 
 
   function renderHeatmap(data, days) {
     hm.textContent = '';
+    sun = date.sun || null;
     var species = data.species || [];
     if (!species.length) {
       hm.appendChild(el('p', 'graphs-empty', 'No detections in this range yet.'));
@@ -217,7 +268,9 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
         c.setAttribute('aria-label', sp.com + ', ' + hourRange(hr) + ': ' + n + ' detections');
         var html = '<b>' + esc(sp.com) + '</b><br>' + hourRange(hr) + '<br>' +
           n + ' detection' + (n === 1 ? '' : 's') +
-          (hr === peak && n ? ' <span class="muted">· busiest hour</span>' : '');
+         (hr === peak && n ? ' <span class="muted">· busiest hour</span>' : '') +
+         (sun && hr + 1 <= sun.rise ? '<br><span class="muted">before sunrise</span>' : '') +
+         (sun && hr >= sun.set ? '<br><span class="muted">after sunset</span>' : '');
         c.addEventListener('mousemove', function (e) { showTip(e, html); });
         c.addEventListener('mouseleave', hideTip);
         c.addEventListener('focus', function () {
@@ -234,14 +287,18 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
       ? (firstDay ? 'since ' + nice(firstDay) : 'all recorded days')
       : 'the last ' + days + ' days';
     hmSub.textContent = 'Detections by hour of day for the ' + species.length +
-      ' most-heard species, ' + label + '. Stronger shading means busier for that bird.';
+      ' most-heard species, ' + label + '. Deeper color means busier for that bird.' +
+      (sun ? ' Dashed lines mark sunrise and sunset' +
+        (sun.rise_max - sun.rise_min > 0.05 || sun.set_max - sun.set_min > 0.05
+          ? '; the faint band shows how much they shifted over these days.' : '.') : '');
+    placeSun();
   }
 
   function loadHeatmap(days) {
     rangeButtons.forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.dataset.days) === days));
     });
-    return getJSON({ action: 'hourly', days: days, limit: 20 })
+    return getJSON({ action: 'hourly', days: days, limit: 20, sun:1})
       .then(function (d) { renderHeatmap(d, days); })
       .catch(function () {
         hm.textContent = '';
@@ -371,14 +428,18 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     });
   }
 
+  // Web fonts can shift column widths after first paint; re-measure then.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeSun);
+
   var resizeT;
   window.addEventListener('resize', function () {
-    clearTimeout(resizeT); resizeT = setTimeout(renderAccumulation, 120);
+    clearTimeout(resizeT);
+    resizeT = setTimeout(function () { renderAccumulation(); placeSun(); }, 120);
   });
 
   // The heatmap response carries the station's local date; use it so the
   // tally runs through today even on a day with no new species.
-  getJSON({ action: 'hourly', days: 90, limit: 20 })
+  getJSON({ action: 'hourly', days: 90, limit: 20, sun:1 })
     .then(function (d) {
       return loadAccumulation(d.station_date).then(function () { renderHeatmap(d, 90); });
     })
