@@ -5,6 +5,9 @@
 // Endpoints (?action=...):
 //   stats       - totals (detections, unique species, today, last hour)
 //   lifelist    - every species with first_seen, last_seen, total_count
+//   ebird       - the owner's eBird/Merlin life list (ebird_sightings table,
+//                  filled by scripts/import_ebird_lifelist.py): species,
+//                  first/last dates, checklist counts, state codes only
 //   recent      - &hours=N (default 24): species heard in the window
 //   rhythm      - &hours=N: minute-by-minute rhythm for the selected window
 //   hourly      - species-by-hour ledger for one calendar day
@@ -430,6 +433,28 @@ switch ($action) {
         . "FROM detections GROUP BY Sci_Name ORDER BY first_seen ASC"
         );
         birdnetRespond($db, $educatorScope, ['species' => $rs, 'as_of' => date('c')]);
+        break;
+    }
+
+    case 'ebird': {
+        // Owner's eBird life list, imported into its own table so station
+        // queries on `detections` never see it. Locations and coordinates
+        // stay private: only species, dates and state codes leave the Pi.
+        $has = (int)$db->querySingle(
+            "SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name='ebird_sightings'"
+        );
+        $rs = $has ? rows($db,
+          "SELECT Sci_Name AS sci, MAX(Com_Name) AS com, MIN(Date) AS first, MAX(Date) AS last, "
+        . "       COUNT(DISTINCT Submission_ID) AS checklists, "
+        . "       GROUP_CONCAT(DISTINCT State) AS regions, MIN(Taxon_Order) AS taxon_order "
+        . "FROM main.ebird_sightings GROUP BY Sci_Name ORDER BY taxon_order ASC, sci ASC"
+        ) : [];
+        $imported = $has
+            ? $db->querySingle("SELECT MAX(Imported_At) FROM main.ebird_sightings")
+            : null;
+        birdnetRespond($db, $educatorScope, [
+            'species' => $rs, 'imported' => $imported, 'as_of' => date('c'),
+        ]);
         break;
     }
 

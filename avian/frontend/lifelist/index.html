@@ -79,7 +79,6 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
 (function () {
   'use strict';
   var API = '/avian/api/birdnet-api.php';
-  var LIFE = '/LifeList/ebird.json';
   // Station species heard only at low confidence are often misidentifications;
   // keep them out of the "not on the list yet" section.
   var MIN_CONF = 0.7;
@@ -98,7 +97,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   var fmtDay = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
   function nice(s) { return s ? fmtDay.format(new Date(String(s).slice(0, 10) + 'T12:00:00Z')) : ''; }
   function key(sci) { return String(sci || '').trim().split(/\s+/).slice(0, 2).join(' ').toLowerCase(); }
-  function regions(list) { return (list || []).map(function (r) { return r.replace(/^US-/, ''); }).join(', '); }
+  function regions(list) { return String(list || '').split(',').filter(Boolean).map(function (r) { return r.replace(/^US-/, ''); }).join(', '); }
 
   function row(com, sci, meta) {
     var li = el('li');
@@ -116,9 +115,10 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   }
   function calls(n) { n = Number(n) || 0; return n.toLocaleString() + (n === 1 ? ' call' : ' calls'); }
 
-  Promise.all([getJSON(LIFE), getJSON(API + '?action=lifelist')])
+  Promise.all([getJSON(API + '?action=ebird'), getJSON(API + '?action=lifelist')])
     .then(function (res) {
       var life = res[0].species || [], station = res[1].species || [];
+      if (!life.length) throw new Error('no life list imported');
       var heard = {};
       station.forEach(function (s) { heard[key(s.sci)] = s; });
       var listed = {};
@@ -154,7 +154,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
         return row(s.com, s.sci, 'first seen ' + nice(s.first) + ' · ' + calls(st.n) + ' here');
       }, 'None yet.');
       fill('ll-away', away, function (s) {
-        return row(s.com, s.sci, 'first seen ' + nice(s.first) + (s.regions && s.regions.length ? ' · ' + regions(s.regions) : ''));
+        return row(s.com, s.sci, 'first seen ' + nice(s.first) + (s.regions ? ' · ' + regions(s.regions) : ''));
       }, 'None. The station has heard every bird on the list.');
     })
     .catch(function () {
