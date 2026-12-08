@@ -426,7 +426,7 @@ switch ($action) {
             if ($span / $step <= 200) { $bucket = $step; break; }
         }
         $count = max(1, (int)ceil(max(1, $span) / $bucket));
-        +        // strftime('%s') reads the station's local clock strings as if they
+        // strftime('%s') reads the station's local clock strings as if they
         // were UTC. Both ends are read the same way, so the difference is
         // exact and the frontend labels from `start`.
         $bucketOf = function (string $when) use ($bucket) {
