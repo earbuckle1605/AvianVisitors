@@ -426,38 +426,68 @@ switch ($action) {
             if ($span / $step <= 200) { $bucket = $step; break; }
         }
         $count = max(1, (int)ceil(max(1, $span) / $bucket));
+        +        // strftime('%s') reads the station's local clock strings as if they
+        // were UTC. Both ends are read the same way, so the difference is
+        // exact and the frontend labels from `start`.
+        $bucketOf = function (string $when) use ($bucket) {
+            return "CAST((CAST(strftime('%s', $when) AS INT) - CAST(strftime('%s', :s0) AS INT)) / "
+                . $bucket . " AS INT)";
+        };
+        $tidy = function (array $list) {
+            return array_map(function ($r) {
+                return ['k' => (int)$r['k'], 'n' => (int)$r['n']];
+            }, $list);
+        };
+        // Per-bucket detections, plus species at their first call inside
+        // the window, both counted from bucket 0 at $s0.
+        $countIn = function (string $where, array $bind, string $s0) use ($db, $bucketOf, $tidy) {
+            $kBind = array_merge($bind, [':s0' => $s0]);
+            return [
+                $tidy(rows($db,
+                  "SELECT ".$bucketOf("Date||' '||Time")." AS k, COUNT(*) AS n "
+                . "FROM detections WHERE $where GROUP BY k ORDER BY k",
+                  $kBind
+                )),
+                $tidy(rows($db,
+                  "SELECT k, COUNT(*) AS n FROM ("
+                . "  SELECT ".$bucketOf("MIN(Date||' '||Time)")." AS k "
+                . "  FROM detections WHERE $where GROUP BY Sci_Name"
+                . ") GROUP BY k ORDER BY k",
+                  $kBind
+                )),
+            ];
+        };
         $detections = [];
         $species = [];
         if ($start !== null) {
-            // strftime('%s') reads the station's local clock strings as if
-            // they were UTC. Both ends are read the same way, so the
-            // difference is exact and the frontend labels from `start`.
-            $bucketOf = function (string $when) use ($bucket) {
-                return "CAST((CAST(strftime('%s', $when) AS INT) - CAST(strftime('%s', :s0) AS INT)) / "
-                    . $bucket . " AS INT)";
-            };
-            $kBind = array_merge($bind, [':s0' => $start]);
-            $detections = rows($db,
-              "SELECT ".$bucketOf("Date||' '||Time")." AS k, COUNT(*) AS n "
-            . "FROM detections WHERE $where GROUP BY k ORDER BY k",
-              $kBind
-            );
-            // A species counts toward the running total at its first call
-            // inside the window.
-            $species = rows($db,
-              "SELECT k, COUNT(*) AS n FROM ("
-            . "  SELECT ".$bucketOf("MIN(Date||' '||Time)")." AS k "
-            . "  FROM detections WHERE $where GROUP BY Sci_Name"
-            . ") GROUP BY k ORDER BY k",
-              $kBind
-            );
-            $tidy = function (array $list) {
-                return array_map(function ($r) {
-                    return ['k' => (int)$r['k'], 'n' => (int)$r['n']];
-                }, $list);
-            };
-            $detections = $tidy($detections);
-            $species = $tidy($species);
+            [$detections, $species] = $countIn($where, $bind, $start);
+         }
+        // Optional comparison: the same span, moved back a day, a week or a
+        // calendar month, on the same buckets so the two lines share one x
+        // axis. Not offered for ALL (nothing earlier to compare with) or
+        // inside an Educators listening period (its rows are only that
+        // period's).
+        $compareModifiers = ['day' => '-1 day', 'week' => '-7 days', 'month' => '-1 month'];
+        $compareKey = is_string($_GET['compare'] ?? null) ? $_GET['compare'] : '';
+        $compare = null;
+        if (isset($compareModifiers[$compareKey]) && $hours < 1000000
+            && $educatorScope === null && $window['window_start'] !== null) {
+            $cStart = one($db, "SELECT DATETIME(:s, '".$compareModifiers[$compareKey]."') AS t",
+                [':s' => $window['window_start']])['t'] ?? null;
+            if ($cStart !== null) {
+                $cEnd = one($db, "SELECT DATETIME(:s, '+".$span." seconds') AS t", [':s' => $cStart])['t'];
+                $lower = $window['midnight_clamped'] ? '>=' : '>';
+                $cWhere = "DATETIME(Date||' '||Time) $lower DATETIME(:c_start) "
+                        . "AND DATETIME(Date||' '||Time) <= DATETIME(:c_end)";
+                [$cDet, $cSpec] = $countIn($cWhere, [':c_start' => $cStart, ':c_end' => $cEnd], $cStart);
+                $compare = [
+                    'key' => $compareKey,
+                    'start' => $cStart,
+                    'end' => $cEnd,
+                    'detections' => $cDet,
+                    'species' => $cSpec,
+                ];
+            }
         }
         birdnetRespond($db, $educatorScope, [
             'hours' => $hours,
@@ -467,6 +497,7 @@ switch ($action) {
             'buckets' => $count,
             'detections' => $detections, // per-bucket counts; the frontend sums
             'species' => $species,       // new-to-window species per bucket
+            'compare' => $compare,       // same shape for the earlier span, or null
             'midnight_clamped' => $window['midnight_clamped'],
             'is_today' => $ctx['is_today'],
             'as_of' => date('c'),

@@ -233,6 +233,13 @@
   }
   .more-running-pick button:hover { color: var(--ink); }
   .more-running-pick button[aria-pressed="true"] { color: var(--ink); box-shadow: var(--recess); }
+  .more-running-compare { flex-wrap: wrap; align-items: center; margin: 10px 0 0 6px; }
+  .more-running-label {
+    font: 9px ui-monospace, Menlo, monospace; letter-spacing: 0.14em;
+    text-transform: uppercase; color: var(--ink-soft); padding: 0 4px 0 6px;
+  }
+  .more-running-pick button:disabled { opacity: 0.35; cursor: default; }
+  .more-running-pick button:disabled:hover { color: var(--ink-soft); }
   .more-running .rh-plot { height: 160px; }
   .more-running .stats-data-empty {
     display: flex; align-items: center; justify-content: center;

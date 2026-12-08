@@ -212,10 +212,34 @@
   var RUNNING = null;              // last cumulative payload
   var runningSeries = readLS('bird:runningSeries', 'detections') === 'species' ? 'species' : 'detections';
   var runningSeq = 0;
+  // Compare with the same span moved back. Remembered like the toggle; the
+  // stored choice is kept even while the window cannot use it (ALL has
+  // nothing earlier, 7D vs yesterday would be the same week shifted a day).
+  var RUNNING_COMPARE_LABEL = { day: 'yesterday', week: 'last week', month: 'last month' };
+  var runningCompare = readLS('bird:runningCompare', '');
+  if (!RUNNING_COMPARE_LABEL[runningCompare]) runningCompare = '';
+  function runningCompareAllowed(key) {
+    if (!key) return true;
+    if (educatorScopeId() || currentHours >= 1000000) return false;
+    return !(key === 'day' && currentHours >= 168);
+  }
+  function runningCompareActive() {
+    return runningCompareAllowed(runningCompare) ? runningCompare : '';
+  }
+  function syncRunningCompare() {
+    var pick = document.getElementById('moreRunningCompare');
+    if (!pick) return;
+    var active = runningCompareActive();
+    [].slice.call(pick.querySelectorAll('button')).forEach(function (b) {
+      b.disabled = !runningCompareAllowed(b.dataset.compare);
+      b.setAttribute('aria-pressed', b.dataset.compare === active ? 'true' : 'false');
+    });
+  }  
   function loadRunning() {
     var seq = ++runningSeq;
     var forHours = educatorScopeId() ? 1000000 : currentHours;
-    scopedFetchJson('cumulative', { hours: forHours }).then(function (payload) {
+     syncRunningCompare();
++    scopedFetchJson('cumulative', { hours: forHours, compare: runningCompareActive() }).then(function (payload) {
       // Drop an answer for a window the visitor has already left.
       if (seq !== runningSeq || forHours !== (educatorScopeId() ? 1000000 : currentHours)) return;
       RUNNING = payload;
@@ -266,23 +290,20 @@
     });
     // vals[0] is the window's opening moment (0); vals[i] is the total
     // through the end of bucket i - 1.
-    var vals = [0], total = 0;
-    per.forEach(function (c) { total += c; vals.push(total); });
-    // The drawn line spreads each step's birds a little over its neighbours
-    // (a Gaussian, renormalised at the window edges so nothing leaks out),
-    // then sums. It still starts at 0, only climbs, and ends on the exact
-    // total; the hover readout keeps the true count at each moment.
-    var sig = Math.max(1, n * 0.025), rad = Math.ceil(sig * 3);
-    var spread = new Array(n).fill(0);
-    per.forEach(function (c, i) {
-      if (!c) return;
-      var lo = Math.max(0, i - rad), hi = Math.min(n - 1, i + rad), wsum = 0, j;
-      for (j = lo; j <= hi; j++) wsum += Math.exp(-((j - i) * (j - i)) / (2 * sig * sig));
-      for (j = lo; j <= hi; j++) spread[j] += c * Math.exp(-((j - i) * (j - i)) / (2 * sig * sig)) / wsum;
-    });
-    var drawn = [0], acc = 0;
-    spread.forEach(function (c) { acc += c; drawn.push(acc); });
-    drawn[n] = total;
+    var vals = runningTotals(per), total = vals[n];
+    var drawn = runningSpread(per, total);
+    // Comparison: the same buckets over the earlier span, drawn dashed
+    // behind the live line.
+    var cmp = r.compare && RUNNING_COMPARE_LABEL[r.compare.key] ? r.compare : null;
+    var cmpPer = null, cmpTotal = 0;
+    if (cmp) {
+      cmpPer = new Array(n).fill(0);
+      ((isSpecies ? cmp.species : cmp.detections) || []).forEach(function (x) {
+        if (x.k >= 0 && x.k < n) cmpPer[x.k] += x.n;
+        else if (x.k >= n) cmpPer[n - 1] += x.n;
+      });
+      cmpTotal = runningTotals(cmpPer)[n];
+    }
     var t0 = runningMs(r.start);
     var tEnd = runningMs(r.end);
     var spanS = isNaN(tEnd) ? n * step : Math.max(step, (tEnd - t0) / 1000);
@@ -300,15 +321,41 @@
       ticks.push({ f: idx / n, text: fmtAt(timeOf(idx), true) });
     }
     if (cap) {
-      cap.textContent = fmtN(total) + (isSpecies ? (total === 1 ? ' species, ' : ' species, ') : (total === 1 ? ' bird heard, ' : ' birds heard, ')) + span;
+      cap.textContent = fmtN(total) + (isSpecies ? ' species, ' : (total === 1 ? ' bird heard, ' : ' birds heard, ')) + span
+        + (cmp ? ' \u00b7 ' + fmtN(cmpTotal) + ' ' + RUNNING_COMPARE_LABEL[cmp.key] : ''); + span;
     }
-    rhLineChart(host,
-      [{ cls: 'ln-today', vals: drawn, smooth: true, track: true,
+    var series = [];
+    if (cmp) series.push({ cls: 'ln-avg', vals: runningSpread(cmpPer, cmpTotal), smooth: true });
+    series.push({ cls: 'ln-today', vals: drawn, smooth: true, track: true,
          fmtX: function (i) { return fmtAt(timeOf(i), false); },
          fmtY: function (v) { return fmtN(Math.round(v)); },
-         fmtYAt: function (i) { return fmtN(vals[i]); } }],
-      ticks,
-      Math.max(1, total));
+         fmtYAt: function (i) { return fmtN(vals[i]); } });
+    rhLineChart(host, series, ticks, Math.max(1, total, cmpTotal));
+  }
+  // [0, running total through bucket 0, through bucket 1, ...]
+  function runningTotals(per) {
+    var out = [0], t = 0;
+    per.forEach(function (c) { t += c; out.push(t); });
+    return out;
+  }
+  // The drawn line spreads each step's birds a little over its neighbours
+  // (a Gaussian, renormalised at the window edges so nothing leaks out),
+  // then sums. It still starts at 0, only climbs, and ends on the exact
+  // total; the hover readout keeps the true count at each moment.
+  function runningSpread(per, total) {
+    var n = per.length;
+    var sig = Math.max(1, n * 0.025), rad = Math.ceil(sig * 3);
+    var spread = new Array(n).fill(0);
+    per.forEach(function (c, i) {
+      if (!c) return;
+      var lo = Math.max(0, i - rad), hi = Math.min(n - 1, i + rad), wsum = 0, j;
+      for (j = lo; j <= hi; j++) wsum += Math.exp(-((j - i) * (j - i)) / (2 * sig * sig));
+      for (j = lo; j <= hi; j++) spread[j] += c * Math.exp(-((j - i) * (j - i)) / (2 * sig * sig)) / wsum;
+    });
+    var drawn = [0], acc = 0;
+    spread.forEach(function (c) { acc += c; drawn.push(acc); });
+    drawn[n] = total;
+    return drawn;
   }
   (function () {
     var pick = document.getElementById('moreRunningPick');
@@ -326,6 +373,19 @@
       writeLS('bird:runningSeries', runningSeries);
       sync();
       renderRunning();
+    });
+  })();
+  (function () {
+    var pick = document.getElementById('moreRunningCompare');
+    if (!pick) return;
+    syncRunningCompare();
+    pick.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-compare]');
+      if (!b || b.disabled || b.dataset.compare === runningCompareActive()) return;
+      runningCompare = b.dataset.compare;
+      writeLS('bird:runningCompare', runningCompare);
+      syncRunningCompare();
+      loadRunning();
     });
   })();
   function loadMore(tries) {

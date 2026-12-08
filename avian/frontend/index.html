@@ -246,6 +246,14 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
               <button type="button" data-series="species" aria-pressed="false">species</button>
             </div>
           </div>
+          <!-- Adds the same span, moved back, as a dashed line behind. -->
+          <div class="more-running-pick more-running-compare" id="moreRunningCompare" role="group" aria-label="compare with">
+            <span class="more-running-label">vs</span>
+            <button type="button" data-compare="" aria-pressed="true">none</button>
+            <button type="button" data-compare="day" aria-pressed="false">yesterday</button>
+            <button type="button" data-compare="week" aria-pressed="false">last week</button>
+            <button type="button" data-compare="month" aria-pressed="false">last month</button>
+          </div>
           <div class="rh-plot" id="moreRunning"></div>
         </div>
         <a class="more-link" href="/Graphs/">graphs &rarr;</a>

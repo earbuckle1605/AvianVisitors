@@ -669,7 +669,7 @@ foreach ([
     'species' => ['sci' => 'Avis testus', 'limit' => '1', 'offset' => '1'],
     'firstseen' => ['limit' => '10'],
     'calendar' => [],
-    'cumulative' => ['hours' => '1000000'],
+    'cumulative' => ['hours' => '1000000', 'compare' => 'week'],
 ] as $action => $parameters) {
     $response = edu_endpoint(
         $apiRoot . '/birdnet-api.php',
@@ -698,8 +698,10 @@ edu_check(($birdActions['calendar']['days'][0]['detections'] ?? -1) === 2,
 edu_check(array_sum(array_column($birdActions['cumulative']['detections'] ?? [], 'n')) === 2
     && array_sum(array_column($birdActions['cumulative']['species'] ?? [], 'n')) === 1
     && is_string($birdActions['cumulative']['start'] ?? null)
-    && ($birdActions['cumulative']['buckets'] ?? 0) >= 1,
-    'scoped running total uses the same folder union');
+    && ($birdActions['cumulative']['buckets'] ?? 0) >= 1
+    && array_key_exists('compare', $birdActions['cumulative'] ?? [])
+    && $birdActions['cumulative']['compare'] === null,
+    'scoped running total uses the same folder union and offers no comparison');
 $life = edu_endpoint(
     $apiRoot . '/birdnet-api.php',
     ['action' => 'lifelist', 'edu' => $folder['id']],
