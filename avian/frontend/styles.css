@@ -171,7 +171,7 @@
   .view#v0 { display: flex; }
   .view#v1 { display: flex; flex-direction: column; }
   .view#v3 { display: flex; flex-direction: column; }
-  .more-grid {flex: 1 1 auto; display: flex; flex-direction: column; gap: 28px; align-items: center; justify-content: center;}
+  .more-grid {flex: 1 1 auto; display: flex; flex-direction: column; gap: 28px; align-items: center; justify-content: safe center;}
   /* Link out to the separate /Graphs page, styled like the Stats headings. */
   .more-link {
     font: 700 11px ui-monospace, Menlo, monospace; color: var(--ink);
@@ -208,6 +208,36 @@
     display: block; width: 100%; height: 150px;
     object-fit: contain;
     margin: 0 0 12px;
+  }
+  /* Running total graph: one recessed card the width of the two bookends. */
+  .more-running {
+    width: 100%; max-width: 560px; box-sizing: border-box;
+    padding: 18px 20px 16px; border-radius: 14px;
+    background: var(--paper-2); box-shadow: var(--recess);
+  }
+  .more-running-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .more-running h3 {   /* same look as the Stats side headings */
+    font: 700 10px ui-monospace, Menlo, monospace; color: var(--ink);
+    letter-spacing: 0.18em; text-transform: uppercase; margin: 0 0 6px;
+    border-left: 2px solid var(--accent); padding-left: 10px;
+  }
+  .more-running small {
+    display: block; padding-left: 12px;
+    font: 10px ui-monospace, Menlo, monospace; color: var(--ink-soft); letter-spacing: 0.06em;
+  }
+  .more-running-pick { display: flex; gap: 2px; flex: 0 0 auto; }
+  .more-running-pick button {
+    font: 700 9px ui-monospace, Menlo, monospace; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink-soft); background: none; border: 0; border-radius: 999px;
+    padding: 5px 9px; cursor: pointer;
+  }
+  .more-running-pick button:hover { color: var(--ink); }
+  .more-running-pick button[aria-pressed="true"] { color: var(--ink); box-shadow: var(--recess); }
+  .more-running .rh-plot { height: 160px; }
+  .more-running .stats-data-empty {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--ink-soft); font: 10px/1 ui-monospace, Menlo, monospace;
+    letter-spacing: .12em; text-transform: lowercase;
   }
   @media (max-width: 700px) { .view { padding: 8px 18px 132px; } .view#v0, .view#v1 { padding: 8px 16px 88px; } }
   /* Atlas needs a continuous tablet transition. Jumping from the phone's

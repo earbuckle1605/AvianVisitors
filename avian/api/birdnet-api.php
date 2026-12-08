@@ -397,6 +397,83 @@ switch ($action) {
         break;
     }
 
+    case 'cumulative': {
+        // Running total of detections (and of distinct species) across the
+        // window picker's span, for the More view's graph. Uses the same
+        // recentWindow() as `recent`, so the graph and the collage always
+        // cover the same birds, midnight reset included.
+        $hours = max(1, min(1000000, (int)($_GET['hours'] ?? 24)));
+        $ctx = dateContext($db, $educatorScope);
+        $window = recentWindow($db, $hours, $ctx, $RESET_AT_MIDNIGHT, $educatorScope !== null);
+        $where = $window['where'];
+        $bind = $window['bind'];
+        $start = $window['window_start'];
+        if ($start === null) {
+            // ALL: the line starts at the first detection on record.
+            $first = one($db, "SELECT MIN(DATETIME(Date||' '||Time)) AS t FROM detections WHERE $where", $bind);
+            $start = $first['t'] ?? null;
+        }
+        $end = $ctx['anchor'];
+        $span = $start !== null
+            ? (int)(one($db, "SELECT CAST(strftime('%s', :e) AS INT) - CAST(strftime('%s', :s) AS INT) AS n",
+                [':e' => $end, ':s' => $start])['n'] ?? 0)
+            : 0;
+        // Pick the smallest friendly step that keeps the line under ~200
+        // points: minutes for 1H, quarter hours for 24H, hours for 7D, days
+        // (or weeks) for ALL.
+        $bucket = 86400 * 7;
+        foreach ([60, 300, 600, 900, 1800, 3600, 10800, 21600, 43200, 86400, 86400 * 7] as $step) {
+            if ($span / $step <= 200) { $bucket = $step; break; }
+        }
+        $count = max(1, (int)ceil(max(1, $span) / $bucket));
+        $detections = [];
+        $species = [];
+        if ($start !== null) {
+            // strftime('%s') reads the station's local clock strings as if
+            // they were UTC. Both ends are read the same way, so the
+            // difference is exact and the frontend labels from `start`.
+            $bucketOf = function (string $when) use ($bucket) {
+                return "CAST((CAST(strftime('%s', $when) AS INT) - CAST(strftime('%s', :s0) AS INT)) / "
+                    . $bucket . " AS INT)";
+            };
+            $kBind = array_merge($bind, [':s0' => $start]);
+            $detections = rows($db,
+              "SELECT ".$bucketOf("Date||' '||Time")." AS k, COUNT(*) AS n "
+            . "FROM detections WHERE $where GROUP BY k ORDER BY k",
+              $kBind
+            );
+            // A species counts toward the running total at its first call
+            // inside the window.
+            $species = rows($db,
+              "SELECT k, COUNT(*) AS n FROM ("
+            . "  SELECT ".$bucketOf("MIN(Date||' '||Time)")." AS k "
+            . "  FROM detections WHERE $where GROUP BY Sci_Name"
+            . ") GROUP BY k ORDER BY k",
+              $kBind
+            );
+            $tidy = function (array $list) {
+                return array_map(function ($r) {
+                    return ['k' => (int)$r['k'], 'n' => (int)$r['n']];
+                }, $list);
+            };
+            $detections = $tidy($detections);
+            $species = $tidy($species);
+        }
+        birdnetRespond($db, $educatorScope, [
+            'hours' => $hours,
+            'start' => $start,          // null when nothing heard in the window
+            'end' => $end,
+            'bucket_seconds' => $bucket,
+            'buckets' => $count,
+            'detections' => $detections, // per-bucket counts; the frontend sums
+            'species' => $species,       // new-to-window species per bucket
+            'midnight_clamped' => $window['midnight_clamped'],
+            'is_today' => $ctx['is_today'],
+            'as_of' => date('c'),
+        ]);
+        break;
+    }
+
     case 'stats': {
         $ctx = dateContext($db, $educatorScope);
         $bind = [':anchor' => $ctx['anchor']];
