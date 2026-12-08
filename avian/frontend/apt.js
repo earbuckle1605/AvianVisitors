@@ -345,16 +345,20 @@
     if (isNaN(a) || isNaN(b)) { el.hidden = true; return; }
     var sameYear = new Date(a).getUTCFullYear() === new Date(b).getUTCFullYear()
       && new Date(b).getUTCFullYear() === new Date().getFullYear();
-    // Short spans need the clock; a week or more reads fine as dates.
+    // "Mon Dec 7, 9:57 pm". Short spans need the clock; a week or more
+    // reads fine as weekday and date. Station clock, read as UTC (see
+    // runningMs).
+    var days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     var at = function (ms) {
-      return spanS <= 2 * 86400
-        ? runningDay(ms, !sameYear) + ' ' + runningClock(ms)
-        : runningDay(ms, !sameYear);
+      var d = new Date(ms), h = d.getUTCHours();
+      var day = days[d.getUTCDay()] + ' ' + runningDay(ms, !sameYear);
+      if (spanS > 2 * 86400) return day;
+      return day + ', ' + (h % 12 || 12) + ':' + pad(d.getUTCMinutes()) + (h < 12 ? ' am' : ' pm');
     };
     el.innerHTML = '<i class="more-running-dash" aria-hidden="true"></i>'
-      + escHtml(RUNNING_COMPARE_LABEL[cmp.key]) + ' \u00b7 '
-      + escHtml(at(a)) + ' \u2013 ' + escHtml(at(b))
-      + (cmpTotal ? '' : ' \u00b7 no recordings');
+      + '<span class="more-running-key">' + escHtml(RUNNING_COMPARE_LABEL[cmp.key]) + '</span>'
+      + '<span class="more-running-when">' + escHtml(at(a)) + ' \u2013 ' + escHtml(at(b)) + '</span>'
+      + (cmpTotal ? '' : '<span class="more-running-key">no recordings</span>');
     el.hidden = false;
   }  
   // [0, running total through bucket 0, through bucket 1, ...]
