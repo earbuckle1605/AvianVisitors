@@ -12,7 +12,7 @@ function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matche
 function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
 <!-- Absolute paths: this page lives at /LifeList/. -->
-<link rel="stylesheet" href="/styles.css?v=r202">
+<link rel="stylesheet" href="/styles.css?v=r203">
 <style>
   /* styles.css locks the collage page so it never scrolls; undo that here. */
   html, body { height: auto; }

@@ -241,11 +241,22 @@
   .more-running-pick button:disabled { opacity: 0.35; cursor: default; }
   .more-running-pick button:disabled:hover { color: var(--ink-soft); }
   .more-running .rh-plot { height: 160px; }
+  .more-running-legend {
+    margin: 8px 0 0 26px; display: flex; align-items: center; gap: 7px;
+    font: 9px ui-monospace, Menlo, monospace; letter-spacing: 0.06em;
+    color: var(--ink-soft); opacity: 0.8;
+  }
+  .more-running-legend[hidden] { display: none; }
+  .more-running-dash {
+    flex: 0 0 auto; width: 16px; height: 0;
+    border-top: 1.1px dashed var(--ink-soft);
+  }
   .more-running .stats-data-empty {
     display: flex; align-items: center; justify-content: center;
     color: var(--ink-soft); font: 10px/1 ui-monospace, Menlo, monospace;
     letter-spacing: .12em; text-transform: lowercase;
   }
+
   @media (max-width: 700px) { .view { padding: 8px 18px 132px; } .view#v0, .view#v1 { padding: 8px 16px 88px; } }
   /* Atlas needs a continuous tablet transition. Jumping from the phone's
      18px gutter to 56px at 701px removed 76px of usable wall in one pixel,

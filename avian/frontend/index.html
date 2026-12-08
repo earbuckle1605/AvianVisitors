@@ -14,7 +14,7 @@
 function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matches?'dark':'light';}catch(e){return'light';}}
 function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
-  <link rel="stylesheet" href="./styles.css?v=r202">
+  <link rel="stylesheet" href="./styles.css?v=r203">
   <link rel="stylesheet" href="./bundles.css?v=r3">
   <link rel="stylesheet" href="./stamps.css?v=r355">
   <link rel="stylesheet" href="./stamp-batch-root.css?v=r254">
@@ -255,6 +255,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
             <button type="button" data-compare="month" aria-pressed="false">last month</button>
           </div>
           <div class="rh-plot" id="moreRunning"></div>
+          <p class="more-running-legend" id="moreRunningLegend" hidden></p>
         </div>
         <a class="more-link" href="/Graphs/">graphs &rarr;</a>
         <a class="more-link" href="/LifeList/">life list &rarr;</a>
@@ -433,8 +434,8 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   <filter id="waxKeyline" x="-30%" y="-22%" width="160%" height="144%" color-interpolation-filters="sRGB"><feComponentTransfer in="SourceAlpha" result="cleanAlpha"><feFuncA type="linear" slope="2.1" intercept="-.55"/></feComponentTransfer><feMorphology in="cleanAlpha" operator="dilate" radius="1.55" result="expanded"/><feFlood flood-color="#eee9de" result="cream"/><feComposite in="cream" in2="expanded" operator="in"/></filter>
 </defs></svg>
   <script src="./stamps.js?v=r345"></script>
-  <script src="./stamp-batch-root.js?v=r250"></script>
-<script src="./stamp-batch-a.js?v=r341"></script>
+  <script src="./stamp-batch-root.js?v=r251"></script>
+  <script src="./stamp-batch-a.js?v=r341"></script>
   <script src="./stamp-batch-b.js?v=r318"></script>
 <script src="./stamp-batch-c.js?v=r235"></script>
 <script src="./bundle-ui.js?v=r11"></script>

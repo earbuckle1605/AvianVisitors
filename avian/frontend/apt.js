@@ -239,7 +239,7 @@
     var seq = ++runningSeq;
     var forHours = educatorScopeId() ? 1000000 : currentHours;
      syncRunningCompare();
-+    scopedFetchJson('cumulative', { hours: forHours, compare: runningCompareActive() }).then(function (payload) {
+     scopedFetchJson('cumulative', { hours: forHours, compare: runningCompareActive() }).then(function (payload) {
       // Drop an answer for a window the visitor has already left.
       if (seq !== runningSeq || forHours !== (educatorScopeId() ? 1000000 : currentHours)) return;
       RUNNING = payload;
@@ -279,6 +279,7 @@
     if (!r || !r.start) {
       if (cap) cap.textContent = (isSpecies ? 'species heard, ' : 'birds heard, ') + span;
       host.innerHTML = '<div class="stats-data-empty window-empty">' + EMPTY_WINDOW_COPY + '</div>';
+      renderRunningLegend(null);
       return;
     }
     var n = Math.max(1, +r.buckets || 1);
@@ -322,8 +323,9 @@
     }
     if (cap) {
       cap.textContent = fmtN(total) + (isSpecies ? ' species, ' : (total === 1 ? ' bird heard, ' : ' birds heard, ')) + span
-        + (cmp ? ' \u00b7 ' + fmtN(cmpTotal) + ' ' + RUNNING_COMPARE_LABEL[cmp.key] : ''); + span;
+        + (cmp ? ' \u00b7 ' + fmtN(cmpTotal) + ' ' + RUNNING_COMPARE_LABEL[cmp.key] : '');
     }
+    renderRunningLegend(cmp, cmpTotal, spanS);
     var series = [];
     if (cmp) series.push({ cls: 'ln-avg', vals: runningSpread(cmpPer, cmpTotal), smooth: true });
     series.push({ cls: 'ln-today', vals: drawn, smooth: true, track: true,
@@ -332,6 +334,29 @@
          fmtYAt: function (i) { return fmtN(vals[i]); } });
     rhLineChart(host, series, ticks, Math.max(1, total, cmpTotal));
   }
+  // Quiet key under the chart: a dashed stroke and the dates the comparison
+  // line covers, so an empty earlier span (station off, say) reads as "no
+  // recordings" rather than a missing line.
+  function renderRunningLegend(cmp, cmpTotal, spanS) {
+    var el = document.getElementById('moreRunningLegend');
+    if (!el) return;
+    if (!cmp) { el.hidden = true; el.textContent = ''; return; }
+    var a = runningMs(cmp.start), b = runningMs(cmp.end);
+    if (isNaN(a) || isNaN(b)) { el.hidden = true; return; }
+    var sameYear = new Date(a).getUTCFullYear() === new Date(b).getUTCFullYear()
+      && new Date(b).getUTCFullYear() === new Date().getFullYear();
+    // Short spans need the clock; a week or more reads fine as dates.
+    var at = function (ms) {
+      return spanS <= 2 * 86400
+        ? runningDay(ms, !sameYear) + ' ' + runningClock(ms)
+        : runningDay(ms, !sameYear);
+    };
+    el.innerHTML = '<i class="more-running-dash" aria-hidden="true"></i>'
+      + escHtml(RUNNING_COMPARE_LABEL[cmp.key]) + ' \u00b7 '
+      + escHtml(at(a)) + ' \u2013 ' + escHtml(at(b))
+      + (cmpTotal ? '' : ' \u00b7 no recordings');
+    el.hidden = false;
+  }  
   // [0, running total through bucket 0, through bucket 1, ...]
   function runningTotals(per) {
     var out = [0], t = 0;
