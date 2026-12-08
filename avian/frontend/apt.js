@@ -197,12 +197,137 @@
   var moreTimer = 0;
   function playMoreEntrance () {
     loadMore();
+    loadRunning();
     clearInterval(moreTimer);
     moreTimer = setInterval(function () {
       if (currentView !== 3) { clearInterval(moreTimer); moreTimer = 0; return; }
       loadMore();
+      loadRunning();
     }, MORE_REFRESH_MS);
   }
+
+  // --- Running total graph (More view) ---
+  // Cumulative birds (or species) across the header window picker's span.
+  // The API returns per-bucket counts; this sums them into the line.
+  var RUNNING = null;              // last cumulative payload
+  var runningSeries = readLS('bird:runningSeries', 'detections') === 'species' ? 'species' : 'detections';
+  var runningSeq = 0;
+  function loadRunning() {
+    var seq = ++runningSeq;
+    var forHours = educatorScopeId() ? 1000000 : currentHours;
+    scopedFetchJson('cumulative', { hours: forHours }).then(function (payload) {
+      // Drop an answer for a window the visitor has already left.
+      if (seq !== runningSeq || forHours !== (educatorScopeId() ? 1000000 : currentHours)) return;
+      RUNNING = payload;
+      renderRunning();
+    }).catch(function (error) {
+      if (seq !== runningSeq || (error && error.educatorStale)) return;
+      console.warn('More view: cumulative failed', error);
+      var host = document.getElementById('moreRunning');
+      if (host && !RUNNING) host.innerHTML = '<div class="stats-data-empty">could not load birds</div>';
+    });
+  }
+  // The API's time strings are the station's own clock. Reading them as UTC
+  // and formatting with getUTC* keeps the labels on that clock, with no
+  // daylight-saving or browser-timezone shift.
+  var RUN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function runningMs(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s || '');
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : NaN;
+  }
+  function runningClock(ms) {
+    var d = new Date(ms), h = d.getUTCHours();
+    return (h % 12 || 12) + ':' + pad(d.getUTCMinutes()) + (h < 12 ? 'a' : 'p');
+  }
+  function runningDay(ms, withYear) {
+    var d = new Date(ms);
+    return RUN_MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + (withYear ? ' ' + d.getUTCFullYear() : '');
+  }
+  function renderRunning() {
+    var host = document.getElementById('moreRunning');
+    if (!host) return;
+    var r = RUNNING;
+    var isSpecies = runningSeries === 'species';
+    var title = document.getElementById('moreRunningTitle');
+    var cap = document.getElementById('moreRunningCap');
+    var span = educatorScopeId() ? 'this listening period' : windowLabel(currentHours, r);
+    if (title) title.textContent = isSpecies ? 'Species Tally' : 'Running Total';
+    if (!r || !r.start) {
+      if (cap) cap.textContent = (isSpecies ? 'species heard, ' : 'birds heard, ') + span;
+      host.innerHTML = '<div class="stats-data-empty window-empty">' + EMPTY_WINDOW_COPY + '</div>';
+      return;
+    }
+    var n = Math.max(1, +r.buckets || 1);
+    var step = Math.max(1, +r.bucket_seconds || 60);
+    var per = new Array(n).fill(0);
+    (isSpecies ? r.species : r.detections || []).forEach(function (x) {
+      if (x.k >= 0 && x.k < n) per[x.k] += x.n;
+      else if (x.k >= n) per[n - 1] += x.n;   // a call on the closing second
+    });
+    // vals[0] is the window's opening moment (0); vals[i] is the total
+    // through the end of bucket i - 1.
+    var vals = [0], total = 0;
+    per.forEach(function (c) { total += c; vals.push(total); });
+    // The drawn line spreads each step's birds a little over its neighbours
+    // (a Gaussian, renormalised at the window edges so nothing leaks out),
+    // then sums. It still starts at 0, only climbs, and ends on the exact
+    // total; the hover readout keeps the true count at each moment.
+    var sig = Math.max(1, n * 0.025), rad = Math.ceil(sig * 3);
+    var spread = new Array(n).fill(0);
+    per.forEach(function (c, i) {
+      if (!c) return;
+      var lo = Math.max(0, i - rad), hi = Math.min(n - 1, i + rad), wsum = 0, j;
+      for (j = lo; j <= hi; j++) wsum += Math.exp(-((j - i) * (j - i)) / (2 * sig * sig));
+      for (j = lo; j <= hi; j++) spread[j] += c * Math.exp(-((j - i) * (j - i)) / (2 * sig * sig)) / wsum;
+    });
+    var drawn = [0], acc = 0;
+    spread.forEach(function (c) { acc += c; drawn.push(acc); });
+    drawn[n] = total;
+    var t0 = runningMs(r.start);
+    var tEnd = runningMs(r.end);
+    var spanS = isNaN(tEnd) ? n * step : Math.max(step, (tEnd - t0) / 1000);
+    var showYear = new Date(t0).getUTCFullYear() !== new Date(tEnd).getUTCFullYear();
+    var fmtAt = function (ms, tick) {
+      if (spanS <= 2 * 86400) return runningClock(ms);
+      if (spanS <= 14 * 86400) return tick ? runningDay(ms) : runningDay(ms) + ' ' + runningClock(ms);
+      return runningDay(ms, showYear);
+    };
+    var timeOf = function (i) { return Math.min(t0 + i * step * 1000, isNaN(tEnd) ? Infinity : tEnd); };
+    var ticks = [];
+    var tickCount = Math.min(4, n);
+    for (var ti = 0; ti <= tickCount; ti++) {
+      var idx = Math.round(n * ti / tickCount);
+      ticks.push({ f: idx / n, text: fmtAt(timeOf(idx), true) });
+    }
+    if (cap) {
+      cap.textContent = fmtN(total) + (isSpecies ? (total === 1 ? ' species, ' : ' species, ') : (total === 1 ? ' bird heard, ' : ' birds heard, ')) + span;
+    }
+    rhLineChart(host,
+      [{ cls: 'ln-today', vals: drawn, smooth: true, track: true,
+         fmtX: function (i) { return fmtAt(timeOf(i), false); },
+         fmtY: function (v) { return fmtN(Math.round(v)); },
+         fmtYAt: function (i) { return fmtN(vals[i]); } }],
+      ticks,
+      Math.max(1, total));
+  }
+  (function () {
+    var pick = document.getElementById('moreRunningPick');
+    if (!pick) return;
+    var sync = function () {
+      [].slice.call(pick.querySelectorAll('button')).forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.series === runningSeries ? 'true' : 'false');
+      });
+    };
+    sync();
+    pick.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-series]');
+      if (!b || b.dataset.series === runningSeries) return;
+      runningSeries = b.dataset.series;
+      writeLS('bird:runningSeries', runningSeries);
+      sync();
+      renderRunning();
+    });
+  })();
   function loadMore(tries) {
     tries = tries || 0;
     scopedFetchJson('daybookends', {}).then(renderMore).catch(function (error) {
@@ -3999,6 +4124,32 @@
       return (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2);
     }).join(' ');
   }
+  // Monotone cubic (Fritsch-Carlson) through the points: a smooth curve that
+  // never overshoots, so a line that only climbs is drawn only climbing.
+  function rhCurve(pts) {
+    var n = pts.length;
+    if (n < 3) return rhPath(pts);
+    var d = [], m = [], i;
+    for (i = 0; i < n - 1; i++) {
+      var dx = pts[i + 1][0] - pts[i][0];
+      d[i] = dx ? (pts[i + 1][1] - pts[i][1]) / dx : 0;
+    }
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for (i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for (i = 0; i < n - 1; i++) {
+      if (!d[i]) { m[i] = 0; m[i + 1] = 0; continue; }
+      var a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+      if (h > 9) { var t = 3 / Math.sqrt(h); m[i] = t * a * d[i]; m[i + 1] = t * b * d[i]; }
+    }
+    var out = 'M' + pts[0][0].toFixed(2) + ' ' + pts[0][1].toFixed(2);
+    for (i = 0; i < n - 1; i++) {
+      var w = (pts[i + 1][0] - pts[i][0]) / 3;
+      out += ' C' + (pts[i][0] + w).toFixed(2) + ' ' + (pts[i][1] + m[i] * w).toFixed(2)
+        + ' ' + (pts[i + 1][0] - w).toFixed(2) + ' ' + (pts[i + 1][1] - m[i + 1] * w).toFixed(2)
+        + ' ' + pts[i + 1][0].toFixed(2) + ' ' + pts[i + 1][1].toFixed(2);
+    }
+    return out;
+  }
   // Shared line-chart builder: series -> svg + ticks inside the .rh-plot.
   // series: array of {cls, vals} drawn back-to-front; x labels sparse.
   function rhLineChart(host, series, xLabels, yMax) {
@@ -4029,10 +4180,11 @@
         trackY = s.fmtY || fmtN;
         snap = s.vals.map(function (v, i) {
           var fx = s.vals.length > 1 ? i / (s.vals.length - 1) : 0;
-          return { x: fx * span, v: v, xLabel: s.fmtX(i) };
+          return { x: fx * span, v: v, xLabel: s.fmtX(i),
+                   yLabel: s.fmtYAt ? s.fmtYAt(i) : null };
         });
       }
-      return '<path class="' + s.cls + '" d="' + rhPath(pts) + '"/>';
+      return '<path class="' + s.cls + '" d="' + (s.smooth ? rhCurve(pts) : rhPath(pts)) + '"/>';
     }).join('');
     xLabels.forEach(function (l) {
       xt += '<span class="rh-xtick" style="left:calc(26px + (100% - 26px) * ' + (l.f).toFixed(3) + ')">' + l.text + '</span>';
@@ -4101,7 +4253,7 @@
         e.rx.style.transform = 'translate(calc(' + px + 'px - 50%), 2px)';
         e.ry.style.transform = 'translate(0px, calc(' + py + 'px - 50%))';
         e.rx.textContent = p.xLabel;
-        e.ry.textContent = st.model.fmtY(p.v);
+        e.ry.textContent = p.yLabel != null ? p.yLabel : st.model.fmtY(p.v);
       };
       var onMove = function (ev) {
         st.px = ev.clientX;
@@ -6090,7 +6242,7 @@
   }
   function refreshAll(animate) {
     if (educatorScopeBlocked) return Promise.resolve(false);
-    if (currentView === 3) loadMore();
+    if (currentView === 3) { loadMore(); loadRunning(); }
     var forHours = educatorScopeId() ? 1000000 : currentHours;
     var request = educatorScopeRequest();
     var liveStats = hourlyDate === null || !!educatorScopeId();
@@ -6173,6 +6325,9 @@
       updateStatsDateNav();
       refreshRecent(true);
       refreshStatsContext(true);
+      // The More view's graph follows the same picker. Off-screen it is
+      // left alone and catches up when the view is opened.
+      if (currentView === 3) loadRunning();
     });
   });
 

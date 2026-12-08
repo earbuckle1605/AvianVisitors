@@ -232,6 +232,22 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
         <ol class="more-bookends" id="moreBookends">
           <li class="more-empty">loading birds...</li>
         </ol>
+        <!-- Running total over the header's 1H / 12H / 24H / 7D / ALL window,
+             drawn by renderRunning() in apt.js with the Stats rhythm chart's
+             line builder (same axes, same hover readout). -->
+        <div class="grp more-running">
+          <div class="more-running-head">
+            <div>
+              <h3 id="moreRunningTitle">Running Total</h3>
+              <small id="moreRunningCap">birds heard, past 24h</small>
+            </div>
+            <div class="more-running-pick" id="moreRunningPick" role="group" aria-label="count">
+              <button type="button" data-series="detections" aria-pressed="true">birds</button>
+              <button type="button" data-series="species" aria-pressed="false">species</button>
+            </div>
+          </div>
+          <div class="rh-plot" id="moreRunning"></div>
+        </div>
         <a class="more-link" href="/Graphs/">graphs &rarr;</a>
         <a class="more-link" href="/LifeList/">life list &rarr;</a>
       </div>
