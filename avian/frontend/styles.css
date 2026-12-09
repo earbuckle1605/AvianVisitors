@@ -364,7 +364,45 @@
     position: relative; z-index: 1;
   }
   .slider button:hover { color: var(--ink); }
-  .slider button[aria-current="true"] { color: var(--ink); }
+/* Bottom menu: a blue bar, white labels, and a white pill under the
+     current view. It sits over photos, charts and cards, and the page's own
+     paper-on-paper look let it blend in. The colours live in these
+     variables, so the shade is one place to change. */
+  :root {
+    --menu-top:    #4677ad;   /* gradient, top edge */
+    --menu-bottom: #2f5a8c;   /* gradient, bottom edge */
+    --menu-label:  #ffffff;   /* the views you are not on (dimmed below) */
+    --menu-pill:   #ffffff;   /* pill behind the current view */
+    --menu-active: #24507f;   /* current view's label, on the pill */
+    --menu-shadow: rgba(36,80,127,0.32);
+  }
+  :root[data-theme="dark"] {
+    --menu-top:    #3b5f88;   /* a quieter blue on the charcoal page */
+    --menu-bottom: #2b4a6e;
+    --menu-label:  #e8eef6;
+    --menu-pill:   #e8eef6;
+    --menu-active: #213d5e;
+    --menu-shadow: rgba(0,0,0,0.55);
+  }
+  .slider {
+    background: linear-gradient(to bottom, var(--menu-top), var(--menu-bottom));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 18px var(--menu-shadow);
+  }
+  .slider .seg-pill { background: var(--menu-pill); box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+  .slider button { color: var(--menu-label); opacity: 0.72; transition: color 200ms ease, opacity 200ms ease; }
+  .slider button:hover { color: var(--menu-label); opacity: 1; }
+  .slider button[aria-current="true"] { color: var(--menu-active); opacity: 1; }
+  /* More view: its charts scroll under the menu, so a fade band dissolves
+     them before they reach it. */
+  body.view-more::after {
+    content: ''; position: fixed; left: 0; right: 0; bottom: 0; z-index: 29;
+    height: 120px; pointer-events: none;
+    background: linear-gradient(to top, var(--paper) 40%, transparent);
+    transition: opacity 180ms ease;
+  }
+  /* Display Mode hides the menu until it is wanted; the band goes with it. */
+  body.display-mode:not(.admin-on):not(.display-bottom-visible).view-more::after { opacity: 0; }
+  .slider button[aria-current="true"] { color: var(--menu-active); opacity: 1; }
 
   /* Shared sliding pill - JS animates transform and width to the
      active button's position. The pill is the only element with the
