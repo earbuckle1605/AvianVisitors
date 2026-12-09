@@ -198,11 +198,13 @@
   function playMoreEntrance () {
     loadMore();
     loadRunning();
+    loadPeriod();
     clearInterval(moreTimer);
     moreTimer = setInterval(function () {
       if (currentView !== 3) { clearInterval(moreTimer); moreTimer = 0; return; }
       loadMore();
       loadRunning();
+      loadPeriod();
     }, MORE_REFRESH_MS);
   }
 
@@ -404,6 +406,8 @@
       renderRunning();
     });
   })();
+
+
   (function () {
     var pick = document.getElementById('moreRunningCompare');
     if (!pick) return;
@@ -417,6 +421,178 @@
       loadRunning();
     });
   })();
+
+  // --- Period total graph (More view) ---
+  // A calendar period (today, this week, this month, ...) as a running
+  // total, against the period before it drawn dashed on the same axis. The
+  // x axis is the whole period, so "today" stops at now while yesterday runs
+  // to midnight: the gap between them is how far ahead or behind today is.
+  // Its own picker; the header's 1H / 24H window does not move it.
+  var PERIODS = {
+    today:      { now: 'today',      before: 'yesterday',       unit: 'day' },
+    yesterday:  { now: 'yesterday',  before: 'the day before',  unit: 'day' },
+    this_week:  { now: 'this week',  before: 'last week',       unit: 'week' },
+    last_week:  { now: 'last week',  before: 'the week before', unit: 'week' },
+    this_month: { now: 'this month', before: 'last month',      unit: 'month' },
+    last_month: { now: 'last month', before: 'the month before', unit: 'month' },
+    this_year:  { now: 'this year',  before: 'last year',       unit: 'year' }
+  };
+  var PERIOD = null;              // last period payload
+  var periodPick = readLS('bird:periodPick', 'today');
+  if (!PERIODS[periodPick]) periodPick = 'today';
+  var periodSeries = readLS('bird:periodSeries', 'detections') === 'species' ? 'species' : 'detections';
+  var periodSeq = 0;
+  var RUN_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function loadPeriod() {
+    var seq = ++periodSeq;
+    var forPeriod = periodPick;
+    scopedFetchJson('period', { period: forPeriod }).then(function (payload) {
+      if (seq !== periodSeq || forPeriod !== periodPick) return;   // picker moved on
+      PERIOD = payload;
+      renderPeriod();
+    }).catch(function (error) {
+      if (seq !== periodSeq || (error && error.educatorStale)) return;
+      console.warn('More view: period failed', error);
+      var host = document.getElementById('morePeriod');
+      if (host && !PERIOD) host.innerHTML = '<div class="stats-data-empty">could not load birds</div>';
+    });
+  }
+  // Per-bucket counts -> array of n, folding anything past the end into
+  // the last bucket.
+  function periodPer(list, n) {
+    var per = new Array(n).fill(0);
+    (list || []).forEach(function (x) {
+      if (x.k >= 0 && x.k < n) per[x.k] += x.n;
+      else if (x.k >= n) per[n - 1] += x.n;
+    });
+    return per;
+  }
+  function renderPeriod() {
+    var host = document.getElementById('morePeriod');
+    if (!host) return;
+    var r = PERIOD;
+    var meta = PERIODS[periodPick];
+    var isSpecies = periodSeries === 'species';
+    var title = document.getElementById('morePeriodTitle');
+    var cap = document.getElementById('morePeriodCap');
+    if (title) title.textContent = isSpecies ? 'Species by Period' : 'Period Total';
+    if (!r || !r.start || r.period !== periodPick) return;
+    var step = Math.max(1, +r.bucket_seconds || 60);
+    var n = Math.max(1, +r.buckets || 1);
+    var t0 = runningMs(r.start), tEnd = runningMs(r.end), tThru = runningMs(r.through);
+    var p0 = runningMs(r.compare.start), pEnd = runningMs(r.compare.end);
+    // How many buckets each line fills: the current one up to now, the
+    // earlier one to its own end (a 30-day November on a 31-day axis).
+    var nowN = Math.min(n, Math.max(1, Math.ceil((tThru - t0) / 1000 / step)));
+    var prevN = Math.min(n, Math.max(1, Math.ceil((pEnd - p0) / 1000 / step)));
+    var cur = periodPer(isSpecies ? r.species : r.detections, nowN);
+    var prev = periodPer(isSpecies ? r.compare.species : r.compare.detections, prevN);
+    var curVals = runningTotals(cur), prevVals = runningTotals(prev);
+    var curTotal = curVals[nowN], prevTotal = prevVals[prevN];
+    // The earlier period's total at the same point in its period, for the
+    // "by now" pace comparison.
+    var prevByNow = prevVals[Math.min(prevN, nowN)];
+    var axisMs = n * step * 1000;
+    var timeOf = function (i) { return t0 + i * step * 1000; };
+    // Ticks: hours for a day, weekdays for a week, dates for a month,
+    // months for a year.
+    var ticks = [];
+    var addTick = function (ms, text) {
+      var f = (ms - t0) / axisMs;
+      if (f >= -0.001 && f <= 1.001) ticks.push({ f: Math.max(0, Math.min(1, f)), text: text });
+    };
+    if (meta.unit === 'day') {
+      [0, 6, 12, 18, 24].forEach(function (h) { addTick(t0 + h * 3600000, runningClock(t0 + h * 3600000)); });
+    } else if (meta.unit === 'week') {
+      for (var d = 0; d < 7; d++) addTick(t0 + d * 86400000, RUN_WEEKDAYS[new Date(t0 + d * 86400000).getUTCDay()]);
+    } else if (meta.unit === 'month') {
+      [1, 8, 15, 22, 29].forEach(function (day) { addTick(t0 + (day - 1) * 86400000, String(day)); });
+    } else {
+      for (var m = 0; m < 12; m += 3) {
+        var y = new Date(t0).getUTCFullYear();
+        addTick(Date.UTC(y, m, 1), RUN_MONTHS[m]);
+      }
+    }
+    var fmtAt = function (ms) {
+      return meta.unit === 'day' ? runningClock(ms)
+        : meta.unit === 'week' ? RUN_WEEKDAYS[new Date(ms).getUTCDay()] + ' ' + runningClock(ms)
+        : runningDay(ms);
+    };
+    var noun = isSpecies ? ' species ' : (curTotal === 1 ? ' bird ' : ' birds ');
+    if (cap) {
+      cap.textContent = fmtN(curTotal) + noun + meta.now + ' · ' + meta.before + ' '
+        + (r.complete ? fmtN(prevTotal)
+          : fmtN(prevByNow) + ' by now, ' + fmtN(prevTotal) + ' in all');
+    }
+    renderPeriodLegend(meta, r, t0, tEnd, tThru, p0, pEnd, prevTotal);
+    var series = [
+      { cls: 'ln-avg', vals: runningSpread(prev, prevTotal), smooth: true, span: prevN / n },
+      { cls: 'ln-today', vals: runningSpread(cur, curTotal), smooth: true, span: nowN / n, track: true,
+        fmtX: function (i) { return fmtAt(i >= nowN ? tThru : timeOf(i)); },
+        fmtY: function (v) { return fmtN(Math.round(v)); },
+        fmtYAt: function (i) { return fmtN(curVals[i]); } }
+    ];
+    rhLineChart(host, series, ticks, Math.max(1, curTotal, prevTotal));
+  }
+  // Key under the chart: solid line = this period (start to now), dashed =
+  // the one before, with their dates.
+  function renderPeriodLegend(meta, r, t0, tEnd, tThru, p0, pEnd, prevTotal) {
+    var el = document.getElementById('morePeriodLegend');
+    if (!el) return;
+    var thisYear = new Date().getFullYear();
+    var day = function (ms) {
+      var d = new Date(ms);
+      return RUN_WEEKDAYS[d.getUTCDay()] + ' ' + runningDay(ms, d.getUTCFullYear() !== thisYear);
+    };
+    // Ends are exclusive (midnight after); show the last day itself.
+    var range = function (a, b) {
+      var last = b - 1000;
+      return meta.unit === 'day' ? day(a) : day(a) + ' – ' + day(last);
+    };
+    var curRange = r.complete ? range(t0, tEnd)
+      : (meta.unit === 'day' ? day(t0) + ', to ' + runningClock(tThru) : day(t0) + ' – now');
+    // Each key is one unit (line, label, dates) so a narrow screen wraps
+    // between the two keys, never inside one.
+    el.innerHTML =
+        '<span class="more-running-item"><i class="more-running-solid" aria-hidden="true"></i>'
+      + '<span class="more-running-key">' + escHtml(meta.now) + '</span>'
+      + '<span class="more-running-when">' + escHtml(curRange) + '</span></span>'
+      + '<span class="more-running-item"><i class="more-running-dash" aria-hidden="true"></i>'
+      + '<span class="more-running-key">' + escHtml(meta.before) + '</span>'
+      + '<span class="more-running-when">' + escHtml(range(p0, pEnd)) + '</span>'
+      + (prevTotal ? '' : '<span class="more-running-key">no recordings</span>') + '</span>';
+    el.hidden = false;
+  }
+  (function () {
+    var pick = document.getElementById('morePeriodPick');
+    var seriesPick = document.getElementById('morePeriodSeries');
+    var sync = function () {
+      if (pick) [].slice.call(pick.querySelectorAll('button')).forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.period === periodPick ? 'true' : 'false');
+      });
+      if (seriesPick) [].slice.call(seriesPick.querySelectorAll('button')).forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.series === periodSeries ? 'true' : 'false');
+      });
+    };
+    sync();
+    if (pick) pick.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-period]');
+      if (!b || b.dataset.period === periodPick) return;
+      periodPick = b.dataset.period;
+      writeLS('bird:periodPick', periodPick);
+      sync();
+      loadPeriod();
+    });
+    if (seriesPick) seriesPick.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-series]');
+      if (!b || b.dataset.series === periodSeries) return;
+      periodSeries = b.dataset.series;
+      writeLS('bird:periodSeries', periodSeries);
+      sync();
+      renderPeriod();
+    });
+  })();
+
   function loadMore(tries) {
     tries = tries || 0;
     scopedFetchJson('daybookends', {}).then(renderMore).catch(function (error) {
@@ -6331,7 +6507,7 @@
   }
   function refreshAll(animate) {
     if (educatorScopeBlocked) return Promise.resolve(false);
-    if (currentView === 3) { loadMore(); loadRunning(); }
+    if (currentView === 3) { loadMore(); loadRunning(); loadPeriod(); }
     var forHours = educatorScopeId() ? 1000000 : currentHours;
     var request = educatorScopeRequest();
     var liveStats = hourlyDate === null || !!educatorScopeId();

@@ -14,7 +14,7 @@
 function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matches?'dark':'light';}catch(e){return'light';}}
 function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
-  <link rel="stylesheet" href="./styles.css?v=r204">
+  <link rel="stylesheet" href="./styles.css?v=r205">
   <link rel="stylesheet" href="./bundles.css?v=r3">
   <link rel="stylesheet" href="./stamps.css?v=r355">
   <link rel="stylesheet" href="./stamp-batch-root.css?v=r254">
@@ -257,6 +257,32 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
           <div class="rh-plot" id="moreRunning"></div>
           <p class="more-running-legend" id="moreRunningLegend" hidden></p>
         </div>
+        <!-- Calendar periods (today, this week, ...) against the period
+             before; drawn by renderPeriod() in apt.js. Its own picker, so the
+             header's 1H / 24H window does not move it. -->
+        <div class="grp more-running more-period">
+          <div class="more-running-head">
+            <div>
+              <h3 id="morePeriodTitle">Period Total</h3>
+              <small id="morePeriodCap">loading birds...</small>
+            </div>
+            <div class="more-running-pick" id="morePeriodSeries" role="group" aria-label="count">
+              <button type="button" data-series="detections" aria-pressed="true">birds</button>
+              <button type="button" data-series="species" aria-pressed="false">species</button>
+            </div>
+          </div>
+          <div class="more-running-pick more-running-compare" id="morePeriodPick" role="group" aria-label="period">
+            <button type="button" data-period="today" aria-pressed="true">today</button>
+            <button type="button" data-period="yesterday" aria-pressed="false">yesterday</button>
+            <button type="button" data-period="this_week" aria-pressed="false">this week</button>
+            <button type="button" data-period="last_week" aria-pressed="false">last week</button>
+            <button type="button" data-period="this_month" aria-pressed="false">this month</button>
+            <button type="button" data-period="last_month" aria-pressed="false">last month</button>
+            <button type="button" data-period="this_year" aria-pressed="false">this year</button>
+          </div>
+          <div class="rh-plot" id="morePeriod"></div>
+          <p class="more-running-legend" id="morePeriodLegend" hidden></p>
+        <        
         <a class="more-link" href="/Graphs/">graphs &rarr;</a>
         <a class="more-link" href="/LifeList/">life list &rarr;</a>
       </div>
@@ -439,6 +465,6 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   <script src="./stamp-batch-b.js?v=r318"></script>
 <script src="./stamp-batch-c.js?v=r235"></script>
 <script src="./bundle-ui.js?v=r11"></script>
-<script src="./apt.js?v=r252"></script>
+<script src="./apt.js?v=r253"></script>
 </body>
 </html>

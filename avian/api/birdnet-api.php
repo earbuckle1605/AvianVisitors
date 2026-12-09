@@ -504,6 +504,90 @@ switch ($action) {
         ]);
         break;
     }
+    case 'period': {
+        // Running total over a calendar period (today, this week, this month,
+        // ...) against the period before it, for the More view's second
+        // graph. Weeks start on Sunday. Boundaries come from the station's
+        // own clock via SQLite, so they match the Date/Time strings stored.
+        $periods = [
+            'today'      => ["DATE(:a)",                                      '+1 day',   '-1 day'],
+            'yesterday'  => ["DATE(:a,'-1 day')",                             '+1 day',   '-1 day'],
+            'this_week'  => ["DATE(:a,'-6 days','weekday 0')",                '+7 days',  '-7 days'],
+            'last_week'  => ["DATE(:a,'-6 days','weekday 0','-7 days')",      '+7 days',  '-7 days'],
+            'this_month' => ["DATE(:a,'start of month')",                     '+1 month', '-1 month'],
+            'last_month' => ["DATE(:a,'start of month','-1 month')",          '+1 month', '-1 month'],
+            'this_year'  => ["DATE(:a,'start of year')",                      '+1 year',  '-1 year'],
+        ];
+        $period = is_string($_GET['period'] ?? null) && isset($periods[$_GET['period']])
+            ? $_GET['period'] : 'today';
+        [$startExpr, $length, $back] = $periods[$period];
+        $ctx = dateContext($db, $educatorScope);
+        $anchor = $ctx['anchor'];
+        $b = one($db,
+            "SELECT DATETIME($startExpr) AS s, DATETIME($startExpr, '$length') AS e, "
+          . "DATETIME($startExpr, '$back') AS ps",
+            [':a' => $anchor]);
+        $start = $b['s']; $end = $b['e']; $prevStart = $b['ps']; $prevEnd = $start;
+        // The current period runs to now (or its end, for a finished one).
+        $through = $anchor < $end ? $anchor : $end;
+        $secs = function (string $from, string $to) use ($db) {
+            return (int)(one($db, "SELECT CAST(strftime('%s', :t) AS INT) - CAST(strftime('%s', :f) AS INT) AS n",
+                [':t' => $to, ':f' => $from])['n'] ?? 0);
+        };
+        // One x axis for both lines: as long as the longer of the two
+        // periods (31 days when November is compared with December).
+        $span = max(1, $secs($start, $end), $secs($prevStart, $prevEnd));
+        $bucket = 86400 * 7;
+        foreach ([60, 300, 600, 900, 1800, 3600, 10800, 21600, 43200, 86400, 86400 * 7] as $step) {
+            if ($span / $step <= 200) { $bucket = $step; break; }
+        }
+        $count = max(1, (int)ceil($span / $bucket));
+        $counts = function (string $from, string $to, bool $inclusive) use ($db, $bucket) {
+            $where = "DATETIME(Date||' '||Time) >= DATETIME(:from) AND DATETIME(Date||' '||Time) "
+                   . ($inclusive ? '<=' : '<') . " DATETIME(:to)";
+            $k = function (string $when) use ($bucket) {
+                return "CAST((CAST(strftime('%s', $when) AS INT) - CAST(strftime('%s', :from) AS INT)) / "
+                    . $bucket . " AS INT)";
+            };
+            $bind = [':from' => $from, ':to' => $to];
+            $tidy = function (array $list) {
+                return array_map(function ($r) {
+                    return ['k' => (int)$r['k'], 'n' => (int)$r['n']];
+                }, $list);
+            };
+            return [
+                'detections' => $tidy(rows($db,
+                    "SELECT ".$k("Date||' '||Time")." AS k, COUNT(*) AS n FROM detections "
+                  . "WHERE $where GROUP BY k ORDER BY k", $bind)),
+                // A species counts at its first call inside the period.
+                'species' => $tidy(rows($db,
+                    "SELECT k, COUNT(*) AS n FROM (SELECT ".$k("MIN(Date||' '||Time)")." AS k "
+                  . "FROM detections WHERE $where GROUP BY Sci_Name) GROUP BY k ORDER BY k", $bind)),
+            ];
+        };
+        $current = $counts($start, $through, $through === $anchor);
+        $previous = $counts($prevStart, $prevEnd, false);
+        birdnetRespond($db, $educatorScope, [
+            'period' => $period,
+            'start' => $start,               // station clock, 'Y-m-d H:i:s'
+            'end' => $end,                   // end of the period (exclusive)
+            'through' => $through,           // where the current line stops
+            'complete' => $through === $end, // a finished period (yesterday, ...)
+            'bucket_seconds' => $bucket,
+            'buckets' => $count,
+            'detections' => $current['detections'],
+            'species' => $current['species'],
+            'compare' => [
+                'start' => $prevStart,
+                'end' => $prevEnd,
+                'detections' => $previous['detections'],
+                'species' => $previous['species'],
+            ],
+            'is_today' => $ctx['is_today'],
+            'as_of' => date('c'),
+        ]);
+        break;
+    }
 
     case 'stats': {
         $ctx = dateContext($db, $educatorScope);

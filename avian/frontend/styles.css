@@ -250,6 +250,11 @@
   .more-running-when { color: var(--ink); font-weight: 600; }
   .more-running-key { text-transform: uppercase; font-size: 9px; letter-spacing: 0.14em; }
   .more-running-legend[hidden] { display: none; }
+  .more-running-solid {
+    flex: 0 0 auto; width: 18px; height: 0;
+    border-top: 1.5px solid var(--ink);
+  }
+  .more-running-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin-right: 14px; }
   .more-running-dash {
     flex: 0 0 auto; width: 18px; height: 0;
     border-top: 1.5px dashed var(--ink-soft);
