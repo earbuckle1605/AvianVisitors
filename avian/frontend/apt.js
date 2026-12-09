@@ -179,7 +179,7 @@
     btns.forEach(function (b, j) { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
     // Lets the stylesheet lift the bottom menu over the More view's
     //    scrolling chars (see .view-more in styles.css)
-    document.body.classList('view-more', i ==3);
+    document.body.classList.toggle('view-more', i == 3);
     syncPill(slider);
     setTitleForView(i);
     requestAnimationFrame(syncCompactHeader);
