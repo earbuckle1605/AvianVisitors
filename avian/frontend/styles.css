@@ -373,7 +373,7 @@
     --menu-bottom: #2f5a8c;   /* gradient, bottom edge */
     --menu-label:  #ffffff;   /* the views you are not on (dimmed below) */
     --menu-pill:   #ffffff;   /* pill behind the current view */
-    --menu-active: #a2a7ad;   /* current view's label, on the pill */
+    --menu-active: #24507f;   /* current view's label, on the pill */
     --menu-shadow: rgba(36,80,127,0.32);
   }
   :root[data-theme="dark"] {
@@ -381,7 +381,7 @@
     --menu-bottom: #2b4a6e;
     --menu-label:  #e8eef6;
     --menu-pill:   #e8eef6;
-    --menu-active: #a2a7ad;
+    --menu-active: #24507f;
     --menu-shadow: rgba(0,0,0,0.55);
   }
   .slider {
