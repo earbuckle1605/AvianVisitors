@@ -18,6 +18,8 @@
 //   firstseen   - every species' earliest detection
 //   calendar    - detection totals by calendar date
 //   daybookends - first and last detection of one day (for the More view)
+//   weather     - &from=&to= (YYYY-MM-DD): weather at the station now and
+//                  day by day, from Open-Meteo (see weather-lib.php)
 //
 // Default LAN deploy ships without auth. If you've exposed the Pi via
 // Cloudflare or a tunnel, add a Caddy `basic_auth` matcher around the
@@ -189,6 +191,13 @@ $educatorSavedRequest = educator_saved_scope_requested($_GET);
 $educatorPublicCapability = $educatorSavedRequest;
 $educatorIncludePrivateScope = $educatorDirectRequest && !$educatorSavedRequest;
 $action = $_GET['action'] ?? 'stats';
+// Weather needs neither birds.db nor a listening-period scope, so it is
+// answered here, before either is opened.
+if ($action === 'weather') {
+    require_once __DIR__ . '/weather-lib.php';
+    avian_weather_respond($CONF_PATH, $_GET);
+    exit;
+}
 $educatorScopeProbe = is_string($action) && $action === 'scope-probe';
 
 $db = null;

@@ -453,6 +453,7 @@
       if (seq !== periodSeq || forPeriod !== periodPick) return;   // picker moved on
       PERIOD = payload;
       renderPeriod();
+      loadPeriodWeather(payload, seq);
     }).catch(function (error) {
       if (seq !== periodSeq || (error && error.educatorStale)) return;
       console.warn('More view: period failed', error);
@@ -566,6 +567,109 @@
       + (prevTotal ? '' : '<span class="more-running-key">no recordings</span>') + '</span>';
     el.hidden = false;
   }
+  // --- Weather for the Period Total card ---
+  // The Pi asks Open-Meteo for the weather at the station (action=weather in
+  // birdnet-api.php); the station's coordinates never reach the browser.
+  // Shown under the key: conditions now, then the same two periods as the
+  // chart, each with its high/low, rain and usual sky.
+  var PERIOD_WX = null;           // { forPeriod, from, to, payload }
+  // 'Y-m-d' strings, shifted by whole days.
+  function wxDayShift(ymd, days) {
+    var p = ymd.split('-');
+    var d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + days));
+    return d.toISOString().slice(0, 10);
+  }
+  // Station-local days each line covers: [first, last], both inclusive.
+  function periodWxDays(r) {
+    var curFirst = r.start.slice(0, 10);
+    // A finished period ends at the midnight after its last day.
+    var curLast = r.complete ? wxDayShift(r.end.slice(0, 10), -1) : r.through.slice(0, 10);
+    var prevFirst = r.compare.start.slice(0, 10);
+    var prevLast = wxDayShift(r.compare.end.slice(0, 10), -1);
+    return { cur: [curFirst, curLast], prev: [prevFirst, prevLast] };
+  }
+  function loadPeriodWeather(r, seq) {
+    if (!r || !r.start || !r.compare) return;
+    var span = periodWxDays(r);
+    var from = span.prev[0] < span.cur[0] ? span.prev[0] : span.cur[0];
+    var to = span.cur[1] > span.prev[1] ? span.cur[1] : span.prev[1];
+    fetchJson(birdApiUrl('weather', { from: from, to: to }, null)).then(function (wx) {
+      if (seq !== periodSeq || r.period !== periodPick) return;
+      PERIOD_WX = { forPeriod: r.period, payload: wx };
+      renderPeriodWeather();
+    }).catch(function (error) {
+      console.warn('More view: weather failed', error);
+      var el = document.getElementById('morePeriodWeather');
+      if (el && seq === periodSeq) el.hidden = true;
+    });
+  }
+  // Summary of the days first..last: extremes, total rain, wet days and the
+  // sky seen most often (not shown past a month, where it says little).
+  function wxSummary(days, first, last) {
+    var list = (days || []).filter(function (d) { return d.date >= first && d.date <= last; });
+    if (!list.length) return null;
+    var hi = null, lo = null, rain = 0, rainKnown = false, wet = 0, wind = null, skies = {};
+    list.forEach(function (d) {
+      if (d.hi !== null && (hi === null || d.hi > hi)) hi = d.hi;
+      if (d.lo !== null && (lo === null || d.lo < lo)) lo = d.lo;
+      if (d.wind !== null && (wind === null || d.wind > wind)) wind = d.wind;
+      if (d.rain !== null) { rainKnown = true; rain += d.rain; if (d.rain >= 0.01) wet++; }
+      if (d.sky) skies[d.sky] = (skies[d.sky] || 0) + 1;
+    });
+    var sky = null, best = 0;
+    Object.keys(skies).forEach(function (k) { if (skies[k] > best) { best = skies[k]; sky = k; } });
+    return { days: list.length, hi: hi, lo: lo, rain: rainKnown ? rain : null, wet: wet,
+             wind: wind, sky: list.length <= 31 ? sky : null };
+  }
+  function renderPeriodWeather() {
+    var el = document.getElementById('morePeriodWeather');
+    var r = PERIOD;
+    if (!el) return;
+    var wx = PERIOD_WX && PERIOD_WX.forPeriod === periodPick ? PERIOD_WX.payload : null;
+    if (!r || !r.start || !wx || !wx.available) { el.hidden = true; return; }
+    var meta = PERIODS[periodPick];
+    var u = wx.units || { temp: '°F', wind: 'mph', rain: 'in' };
+    var deg = function (v) { return v === null || v === undefined ? '–' : Math.round(v) + '°'; };
+    var rainTxt = function (v) {
+      return (u.rain === 'mm' ? v.toFixed(1) : v.toFixed(2)) + ' ' + u.rain + ' rain';
+    };
+    var bits = function (s) {
+      if (!s) return 'no weather data';
+      var out = ['high ' + deg(s.hi) + ' · low ' + deg(s.lo)];
+      if (s.rain !== null) {
+        out.push(s.rain > 0 ? rainTxt(s.rain) + (s.days > 1 ? ' (' + s.wet + (s.wet === 1 ? ' wet day)' : ' wet days)') : '')
+                            : 'dry');
+      }
+      // "rain" next to "0.18 in rain" says nothing new.
+      if (s.sky && !(s.sky === 'rain' && s.rain)) out.push(s.days > 1 ? 'most days ' + s.sky.replace(/^mostly /, '') : s.sky);
+      if (s.wind !== null) out.push('wind to ' + Math.round(s.wind) + ' ' + u.wind);
+      return out.join(' · ');
+    };
+    // One row: marker (same as the chart key), label, then the weather.
+    var wxRow = function (marker, label, text) {
+      return '<i class="' + marker + '" aria-hidden="true"></i>'
+        + '<span class="more-running-key">' + escHtml(label) + '</span>'
+        + '<span class="more-wx-text">' + escHtml(text) + '</span>';
+    };
+    var span = periodWxDays(r);
+    var html = '';
+    var c = wx.current;
+    // "Now" only belongs to a period that is still running.
+    if (c && !r.complete && c.temp !== null) {
+      var now = [Math.round(c.temp) + u.temp];
+      if (c.sky) now.push(c.sky);
+      if (c.feels !== null && Math.abs(c.feels - c.temp) >= 3) now.push('feels ' + deg(c.feels));
+      if (c.wind !== null) now.push('wind ' + Math.round(c.wind) + ' ' + u.wind
+        + (c.gust !== null && c.gust - c.wind >= 8 ? ', gusts ' + Math.round(c.gust) : ''));
+      if (c.humidity !== null) now.push(c.humidity + '% humidity');
+      html += wxRow('more-wx-dot', 'now', now.join(' · '));
+    }
+    html += wxRow('more-running-solid', meta.now, bits(wxSummary(wx.days, span.cur[0], span.cur[1])))
+      + wxRow('more-running-dash', meta.before, bits(wxSummary(wx.days, span.prev[0], span.prev[1])));
+    el.innerHTML = '<h4 class="more-wx-title">Weather at the station</h4>' + html
+      + '<small class="more-wx-source">weather: Open-Meteo</small>';
+    el.hidden = false;
+  }
   (function () {
     var pick = document.getElementById('morePeriodPick');
     var seriesPick = document.getElementById('morePeriodSeries');
@@ -584,6 +688,7 @@
       periodPick = b.dataset.period;
       writeLS('bird:periodPick', periodPick);
       sync();
+      renderPeriodWeather();   // hides the old period's weather until the new one loads
       loadPeriod();
     });
     if (seriesPick) seriesPick.addEventListener('click', function (ev) {

@@ -14,7 +14,7 @@
 function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matches?'dark':'light';}catch(e){return'light';}}
 function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
-  <link rel="stylesheet" href="./styles.css?v=r209">
+  <link rel="stylesheet" href="./styles.css?v=r210">
   <link rel="stylesheet" href="./bundles.css?v=r3">
   <link rel="stylesheet" href="./stamps.css?v=r355">
   <link rel="stylesheet" href="./stamp-batch-root.css?v=r254">
@@ -282,6 +282,9 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
           </div>
           <div class="rh-plot" id="morePeriod"></div>
           <p class="more-running-legend" id="morePeriodLegend" hidden></p>
+          <!-- Weather at the station for both periods, plus conditions now;
+               filled by renderPeriodWeather() in apt.js. -->
+          <div class="more-period-weather" id="morePeriodWeather" hidden></div>
         </div>
         <a class="more-link" href="/Graphs/">graphs &rarr;</a>
         <a class="more-link" href="/LifeList/">life list &rarr;</a>
@@ -466,6 +469,6 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   <script src="./stamp-batch-b.js?v=r318"></script>
 <script src="./stamp-batch-c.js?v=r235"></script>
 <script src="./bundle-ui.js?v=r11"></script>
-<script src="./apt.js?v=r258"></script>
+<script src="./apt.js?v=r259"></script>
 </body>
 </html>

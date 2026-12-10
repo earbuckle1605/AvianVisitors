@@ -279,6 +279,33 @@
   .more-running-when { color: var(--ink); font-weight: 600; }
   .more-running-key { text-transform: uppercase; font-size: 9px; letter-spacing: 0.14em; }
   .more-running-legend[hidden] { display: none; }
+  /* Weather under the Period Total key: same type and line markers as the
+     key, laid out as marker | label | text so the rows line up. */
+  .more-period-weather {
+    margin: 14px 0 0; padding: 12px 0 0 12px; border-top: 1px solid var(--hairline);
+    display: grid; grid-template-columns: 18px max-content 1fr; gap: 7px 9px; align-items: baseline;
+    font: 10.5px/1.4 ui-monospace, Menlo, monospace; letter-spacing: 0.04em; color: var(--ink-soft);
+  }
+  .more-period-weather[hidden] { display: none; }
+  .more-period-weather > .more-running-solid,
+  .more-period-weather > .more-running-dash { align-self: center; }
+  .more-wx-title, .more-wx-source { grid-column: 1 / -1; }
+  .more-wx-title {
+    font: 700 9px ui-monospace, Menlo, monospace; color: var(--ink-soft);
+    letter-spacing: 0.18em; text-transform: uppercase; margin: 0;
+  }
+  .more-wx-text { color: var(--ink); }
+  .more-wx-dot { align-self: center; width: 18px; height: 6px; position: relative; }
+  .more-wx-dot::after {
+    content: ''; position: absolute; left: 6px; top: 0; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--viz-1);   /* same blue as this period's line */
+  }
+  .more-wx-source { font-size: 9px; opacity: 0.75; }
+  /* A phone: the weather goes under its label instead of beside it. */
+  @media (max-width: 480px) {
+    .more-period-weather { grid-template-columns: 18px 1fr; row-gap: 3px; }
+    .more-period-weather .more-wx-text { grid-column: 2; margin-bottom: 5px; }
+  }
   .more-running-solid {
     flex: 0 0 auto; width: 18px; height: 0;
     border-top: 2px solid var(--viz-1);
