@@ -158,6 +158,7 @@ function recentWindow(
     );
     if (!$statement) throw new RuntimeException('could not prepare time window');
     $statement->bindValue(':anchor', $dateContext['anchor'], SQLITE3_TEXT);
+    if (getenv('AV_SQL_LOG')) error_log("SQL: " . $statement->getSQL(true));
     $result = $statement->execute();
     $times = $result ? ($result->fetchArray(SQLITE3_ASSOC) ?: []) : [];
     $rolling = (string)($times['rolling'] ?? '');
@@ -315,6 +316,9 @@ function birdnetRespond(SQLite3 $db, ?array &$scope, array $payload): void {
 function rows(SQLite3 $db, string $sql, array $bind = []): array {
     $stmt = $db->prepare($sql);
     foreach ($bind as $k => $v) $stmt->bindValue($k, $v);
+    // SQL trace for local testing only: prints each query with its values
+    // filled in. Off unless AV_SQL_LOG is set (never set on the Pi).
+    if (getenv('AV_SQL_LOG')) error_log("SQL: " . $stmt->getSQL(true));
     $res = $stmt->execute();
     $out = [];
     while ($r = $res->fetchArray(SQLITE3_ASSOC)) $out[] = $r;
