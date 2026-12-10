@@ -13,13 +13,13 @@ function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='au
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
 <!-- Absolute paths: this page lives at /Graphs/, so "./styles.css"
      would look for /Graphs/styles.css and fail. -->
-<link rel="stylesheet" href="/styles.css?v=r208">
+<link rel="stylesheet" href="/styles.css?v=r209">
 <style>
   /* styles.css locks the collage page so it never scrolls; undo that here. */
   html, body { height: auto; }
   body { overflow: auto; }
-  :root { --hm-lo: #f7dcaa; --hm-hi: #9c3a0c;}
-  :root[data-theme="dark"] { --hm-lo: #3f2a16; --hm-hi: #ffc266;}
+  /* Colors come from the shared chart palette in styles.css (--viz-*). */
+  :root { --hm-lo: var(--viz-seq-lo); --hm-hi: var(--viz-seq-hi); }
   .graphs-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
   .graphs-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; }
   .graphs-back:hover { color: var(--ink); }
@@ -67,15 +67,23 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .acc-svg { width: 100%; height: auto; display: block; overflow: visible; }
   .acc-svg text { fill: var(--ink-soft); font-size: 12px; font-family: inherit; }
   .acc-grid { stroke: var(--hairline); stroke-width: 1; }
-  .acc-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-  .acc-area { fill: var(--ink); opacity: .06; }
-  .acc-dot { fill: var(--ink); stroke: var(--paper); stroke-width: 2; }
+  .acc-line { fill: none; stroke: var(--viz-1); stroke-width: 2.5; stroke-linejoin: round; }
+  .acc-area { fill: url(#acc-fade); }
+  .acc-fade-top { stop-color: var(--viz-1); stop-opacity: .28; }
+  .acc-fade-bot { stop-color: var(--viz-1); stop-opacity: 0; }
+  .acc-dot { fill: var(--viz-2); stroke: var(--paper); stroke-width: 2; }
   .acc-cross { stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 3 3; }
   .acc-hero { font-size: 40px; line-height: 1; margin: 0; }
   .acc-hero small { font-size: 15px; color: var(--ink-soft); margin-left: 6px; }
   .acc-new { margin: 16px 0 0; padding: 0; list-style: none; font-size: 14px; }
   .acc-new li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0;
                 border-bottom: 1px solid var(--hairline); }
+  .acc-new li span:first-child::before { content: ''; display: inline-block; width: 8px; height: 8px;
+                border-radius: 50%; background: var(--viz-2); margin-right: 8px; vertical-align: 1px; }
+  .acc-key { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--ink-soft); margin: 0 0 8px; }
+  .acc-key i { display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .acc-key .k-line { width: 18px; height: 3px; border-radius: 2px; background: var(--viz-1); }
+  .acc-key .k-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--viz-2); }
   .acc-new li span:last-child { color: var(--ink-soft); white-space: nowrap; }
 
   /* Shared tooltip */
@@ -129,6 +137,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
       </div>
       <p class="acc-hero" id="acc-hero"></p>
     </div>
+    <div class="acc-key" aria-hidden="true"><span><i class="k-line"></i>species so far</span><span><i class="k-dot"></i>a day with a new species</span></div>
     <div class="acc-wrap"><svg id="acc" class="acc-svg" role="img" aria-labelledby="acc-title"></svg></div>
     <ul class="acc-new" id="acc-new" aria-label="Newest arrivals"></ul>
   </section>
@@ -322,6 +331,11 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     var iw = W - m.l - m.r, ih = H - m.t - m.b;
     acc.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
     acc.textContent = '';
+    // Fade under the line, colored from the shared palette.
+    var defs = svgEl('defs', {}), grad = svgEl('linearGradient', { id: 'acc-fade', x1: 0, y1: 0, x2: 0, y2: 1 });
+    grad.appendChild(svgEl('stop', { offset: '0', class: 'acc-fade-top' }));
+    grad.appendChild(svgEl('stop', { offset: '1', class: 'acc-fade-bot' }));
+    defs.appendChild(grad); acc.appendChild(defs);
 
     var span = Math.max(1, (end - start) / 864e5);
     var total = steps[steps.length - 1].total;

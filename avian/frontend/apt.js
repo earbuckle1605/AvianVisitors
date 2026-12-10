@@ -4262,7 +4262,7 @@
       var bottomPct = (n / maxN) * SPAN * 100;   // square height = quantity
       cols += ''
         + '<div class="stats-tl-col" data-sci="' + s.sci + '" style="left:' + centerPct.toFixed(3) + '%;width:' + colW.toFixed(2) + 'px">'
-        + '<div class="stats-tl-square" style="bottom:' + bottomPct.toFixed(1) + '%;width:' + sq.toFixed(1) + 'px;height:' + sq.toFixed(1) + 'px"></div>'
+        + '<div class="stats-tl-square" style="--p:' + Math.round(100 * Math.sqrt(n / maxN)) + '%;bottom:' + bottomPct.toFixed(1) + '%;width:' + sq.toFixed(1) + 'px;height:' + sq.toFixed(1) + 'px"></div>'
         + '<div class="stats-tl-label" style="bottom:calc(' + bottomPct.toFixed(1) + '% + ' + (sq + LABEL_GAP) + 'px)"><span class="com">' + (s.com || s.sci) + '</span><span class="sci">' + s.sci + '</span></div>'
         + '</div>';
       var showStamp = (i % stride === 0) || (i === C - 1);
@@ -4866,10 +4866,10 @@
       for (var h = rng.from; h <= rng.to; h++) {
         var c = s.hours[h];
         if (c > 0) {
-          // Ink weight mixed from the theme's ink variable; capped so
-          // the count stays readable on the heaviest cell.
-          var mix = Math.round(6 + 39 * (c / maxN));
-          html += '<td style="background:color-mix(in srgb, var(--ink) ' + mix + '%, transparent)">' + c + '</td>';
+          // Blue from the shared chart palette; capped so the count
+          // (in --ink) stays readable on the heaviest cell.
+          var mix = Math.round(10 + 50 * (c / maxN));
+          html += '<td style="background:color-mix(in srgb, var(--viz-1) ' + mix + '%, transparent)">' + c + '</td>';
         } else {
           html += '<td></td>';
         }

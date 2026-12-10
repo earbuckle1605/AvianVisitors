@@ -12,13 +12,21 @@ function systemTheme(){try{return window.matchMedia&&window.matchMedia(q).matche
 function preference(){try{var v=localStorage.getItem('bird:theme:v2');if(v==='auto'||v==='light'||v==='dark')return v;var old=localStorage.getItem('bird:theme');return old==='light'||old==='dark'?old:'auto';}catch(e){return'auto';}}
 var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemTheme());})();</script>
 <!-- Absolute paths: this page lives at /PiStatus/. -->
-<link rel="stylesheet" href="/styles.css?v=r208">
+<link rel="stylesheet" href="/styles.css?v=r209">
 <style>
   /* styles.css locks the collage page so it never scrolls; undo that here. */
   html, body { height: auto; }
   body { overflow: auto; }
-  :root { --ok: #3f7d4e; --warn: #b7791f; --bad: #b3412e; }
-  :root[data-theme="dark"] { --ok: #7cc48c; --warn: #f0b45a; --bad: #f07a63; }
+  /* Colors come from the shared chart palette in styles.css (--viz-*).
+     Each reading keeps one color everywhere it appears: temperature orange,
+     CPU blue, memory aqua, storage violet. Status colors (green/amber/red)
+     only take over when something needs attention, and always with words. */
+  :root { --ok: var(--viz-good); --warn: var(--viz-warn); --bad: var(--viz-bad);
+          --c-temp: var(--viz-2); --c-cpu: var(--viz-1); --c-mem: var(--viz-3); --c-disk: var(--viz-7); }
+  #g-temp, #sp-temp { --gc: var(--c-temp); }
+  #g-cpu,  #sp-cpu  { --gc: var(--c-cpu); }
+  #g-mem  { --gc: var(--c-mem); }
+  #g-disk { --gc: var(--c-disk); }
 
   .ps-page { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; color: var(--ink); }
   .ps-back { color: var(--ink-soft); text-decoration: none; font-size: 15px; }
@@ -46,8 +54,8 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .gauges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 24px; }
   .gauge { text-align: center; }
   .gauge svg { width: 100%; max-width: 150px; height: auto; display: block; margin: 0 auto; }
-  .g-track { fill: none; stroke: var(--hairline); stroke-width: 10; stroke-linecap: round; }
-  .g-fill { fill: none; stroke: var(--ink); stroke-width: 10; stroke-linecap: round;
+  .g-track { fill: none; stroke: color-mix(in srgb, var(--gc, var(--ink)) 16%, var(--paper)); stroke-width: 10; stroke-linecap: round; }
+  .g-fill { fill: none; stroke: var(--gc, var(--ink)); stroke-width: 10; stroke-linecap: round;
             transition: stroke-dashoffset .6s ease, stroke .3s; }
   .g-fill.warn { stroke: var(--warn); } .g-fill.bad { stroke: var(--bad); }
   .g-val { fill: var(--ink); font-size: 26px; font-family: inherit; text-anchor: middle; }
@@ -57,8 +65,8 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   /* History sparklines */
   .spark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
   .spark svg { width: 100%; height: 90px; display: block; overflow: visible; }
-  .spark .s-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-  .spark .s-area { fill: var(--ink); opacity: .06; }
+  .spark .s-line { fill: none; stroke: var(--gc, var(--ink)); stroke-width: 2; stroke-linejoin: round; }
+  .spark .s-area { fill: var(--gc, var(--ink)); opacity: .14; }
   .spark .s-grid { stroke: var(--hairline); stroke-width: 1; }
   .spark .s-lim { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 4; }
   .spark text { fill: var(--ink-soft); font-size: 11px; font-family: inherit; }
@@ -68,6 +76,8 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   .bars { display: grid; grid-template-columns: minmax(90px, 150px) 1fr auto; gap: 8px 12px; align-items: center; font-size: 14px; }
   .bar { height: 12px; border-radius: 999px; background: var(--control-track, var(--paper-2)); box-shadow: var(--recess); overflow: hidden; }
   .bar > span { display: block; height: 100%; width: 0; border-radius: 999px; background: var(--ink); transition: width .6s ease; }
+  .bar > span.c-cpu { background: var(--c-cpu); } .bar > span.c-mem { background: var(--c-mem); }
+  .bar > span.c-disk { background: var(--c-disk); }
   .bar > span.warn { background: var(--warn); } .bar > span.bad { background: var(--bad); }
   .bars .v { text-align: right; color: var(--ink-soft); white-space: nowrap; }
 
@@ -350,7 +360,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     // cores
     bars('cores', (cpu.cores || []).map(function (c, i) {
       return ['Core ' + (i + 1), c.usage_pct, Math.round(c.usage_pct || 0) + '%' + (c.freq_mhz ? ' · ' + c.freq_mhz + ' MHz' : ''),
-              level(c.usage_pct, 75, 95)];
+              'c-cpu ' + level(c.usage_pct, 75, 95)];
     }));
     kv('cpu-kv', [
       ['Cores', cpu.count],
@@ -383,10 +393,10 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     kv('pwr-kv', pk);
 
     // memory + storage
-    var mrows = [['Memory', mem.used_pct, bytes(mem.used_bytes) + ' / ' + bytes(mem.total_bytes), level(mem.used_pct, 80, 92)]];
-    if (mem.swap_total_bytes) mrows.push(['Swap', mem.swap_used_pct, bytes(mem.swap_used_bytes) + ' / ' + bytes(mem.swap_total_bytes), level(mem.swap_used_pct, 50, 80)]);
+    var mrows = [['Memory', mem.used_pct, bytes(mem.used_bytes) + ' / ' + bytes(mem.total_bytes), 'c-mem ' + level(mem.used_pct, 80, 92)]];
+    if (mem.swap_total_bytes) mrows.push(['Swap', mem.swap_used_pct, bytes(mem.swap_used_bytes) + ' / ' + bytes(mem.swap_total_bytes), 'c-mem ' + level(mem.swap_used_pct, 50, 80)]);
     (d.disks || []).forEach(function (k) {
-      mrows.push([k.label, k.used_pct, bytes(k.total_bytes - k.free_bytes) + ' / ' + bytes(k.total_bytes), level(k.used_pct, 85, 95)]);
+      mrows.push([k.label, k.used_pct, bytes(k.total_bytes - k.free_bytes) + ' / ' + bytes(k.total_bytes), 'c-disk ' + level(k.used_pct, 85, 95)]);
     });
     bars('mem-bars', mrows);
 

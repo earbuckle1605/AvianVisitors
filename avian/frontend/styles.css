@@ -50,6 +50,35 @@
     --recess:  inset 0 1px 2px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.04);
     --raised:  inset 0 0 0 1px rgba(255,255,255,0.07), 0 0 0 1px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.5);
   }
+
+  /* ---- Chart palette, shared by every page (collage Stats/More views,
+     /Graphs, /LifeList, /PiStatus). Change a color here and every chart
+     follows, in both themes.
+     --viz-1..8: categorical colors, one per *thing* (never per rank). Keep
+       the order - neighbours were checked for colour-blind separation.
+       Site-wide meaning: 1 blue = the station / detections,
+       2 orange = comparison (average, previous period) and the life list,
+       3 aqua = overlap / memory, 7 violet = storage.
+     --viz-seq-*: one-hue blue ramp for "how many" (heatmaps, squares).
+       -lo/-hi for cells that may fade to nothing; -mark-lo/-hi for marks
+       that must stay visible even at the lowest count.
+     --viz-good/warn/bad: status only (never a series color); always
+       shown with a word, never color alone.
+     Text never takes a chart color - it stays in --ink / --ink-soft. ---- */
+  :root {
+    --viz-1: #257de0; --viz-2: #f47230; --viz-3: #00b894; --viz-4: #f2a600;
+    --viz-5: #ee7fac; --viz-6: #008a17; --viz-7: #6a4ce2; --viz-8: #ec4647;
+    --viz-seq-lo: #cce3fd;      --viz-seq-hi: #0f4a96;
+    --viz-seq-mark-lo: #84b9f3; --viz-seq-mark-hi: #0e3d7e;
+    --viz-good: #0aac23; --viz-warn: #fbb315; --viz-bad: #dc3c3d;
+  }
+  :root[data-theme="dark"] {
+    --viz-1: #338ced; --viz-2: #e76624; --viz-3: #00a888; --viz-4: #d28e05;
+    --viz-5: #e24d8b; --viz-6: #0aac23; --viz-7: #9887ef; --viz-8: #eb6263;
+    --viz-seq-lo: #1c2b42;      --viz-seq-hi: #9dc8f7;
+    --viz-seq-mark-lo: #1b64be; --viz-seq-mark-hi: #b6d5f8;
+    --viz-good: #0aac23; --viz-warn: #fbb315; --viz-bad: #eb6263;
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; height: 100%; background: var(--paper); color: var(--ink); }
   body {
@@ -252,12 +281,12 @@
   .more-running-legend[hidden] { display: none; }
   .more-running-solid {
     flex: 0 0 auto; width: 18px; height: 0;
-    border-top: 1.5px solid var(--ink);
+    border-top: 2px solid var(--viz-1);
   }
   .more-running-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; margin-right: 14px; }
   .more-running-dash {
     flex: 0 0 auto; width: 18px; height: 0;
-    border-top: 1.5px dashed var(--ink-soft);
+    border-top: 2px dashed var(--viz-2);
   }
   .more-running .stats-data-empty {
     display: flex; align-items: center; justify-content: center;
@@ -1573,7 +1602,8 @@
   .stats-tl-square {
     position: absolute; left: 50%;
     transform: translateX(-50%);
-    background: var(--ink);
+    /* Blue ramp: deeper = more detections (apt.js sets --p per square). */
+    background: color-mix(in oklab, var(--viz-seq-mark-hi) var(--p, 100%), var(--viz-seq-mark-lo));
     /* Paper-coloured side borders. box-sizing: border-box keeps the box
        column-filling, so the fill just insets 1px each side. Where two
        squares touch, the abutting borders read as a crisp white line
@@ -1589,7 +1619,7 @@
      label scales + shifts to the accent ink, so the whole column reads
      as selected. */
   .stats-tl-col.sync-hi .stats-tl-square {
-    background: var(--accent);
+    background: var(--viz-2);
     transform: translateX(-50%) scale(1.18);
   }
   .stats-tl-col.sync-hi .stats-tl-label {
@@ -4148,9 +4178,9 @@ body.av-local #dd-items  { display: block; }
 .rh-svg { position: absolute; left: 26px; right: 0; top: 0; bottom: 18px;
           width: calc(100% - 26px); height: calc(100% - 18px); overflow: visible; }
 .rh-svg .grid { stroke: var(--hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.rh-svg .ln-today { fill: none; stroke: var(--ink);
-  stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.rh-svg .ln-avg { fill: none; stroke: var(--ink-soft); stroke-width: 1.1;
+.rh-svg .ln-today { fill: none; stroke: var(--viz-1);
+  stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.rh-svg .ln-avg { fill: none; stroke: var(--viz-2); stroke-width: 1.4;
   stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .rh-ytick, .rh-xtick { position: absolute; font: 400 7.5px "SF Mono", Menlo, monospace;
   color: var(--ink-soft); letter-spacing: 0.04em; }
@@ -4172,7 +4202,7 @@ body.av-local #dd-items  { display: block; }
 .rh-xh-v { position: absolute; top: 0; width: 0; height: 0; border-left: 1px dashed var(--ink-soft); }
 .rh-xh-h { position: absolute; left: 0; width: 0; height: 0; border-top: 1px dashed var(--ink-soft); }
 .rh-xh-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px;
-  border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); }
+  border-radius: 50%; background: var(--paper); border: 2px solid var(--viz-1); }
 .rh-xh-rx, .rh-xh-ry { position: absolute; font: 500 10px/1 "SF Mono", Menlo, monospace;
   color: var(--ink); background: var(--paper); padding: 2px 4px; border-radius: 4px;
   white-space: nowrap; box-shadow: var(--edge); letter-spacing: 0.02em; }
