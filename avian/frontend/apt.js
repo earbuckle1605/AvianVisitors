@@ -13588,7 +13588,7 @@
       'load ' + ((sys.uptime || {}).load || []).map(function (n) { return n.toFixed(2); }).join(' / '),
       '', 'clock');
     html += adminCard('cpu temp',
-      sys.temp_c != null ? sys.temp_c.toFixed(1) + '°C' : '-',
+      sys.temp_c != null ? (sys.temp_c * 9 / 5 + 32).toFixed(1) + '°F' : '-',   // Pi reports °C
       sys.hostname + ' - ' + sys.kernel,
       sys.temp_c != null && sys.temp_c > 75 ? 'warn' : '', 'temp');
     html += adminCard('memory used', sys.mem ? sys.mem.used_pct + '%' : '-',

@@ -138,7 +138,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
       <div class="spark"><div class="spark-top"><span>Temperature</span><span class="muted num" id="sp-temp-v"></span></div><svg id="sp-temp" aria-label="Temperature history"></svg></div>
       <div class="spark"><div class="spark-top"><span>CPU usage</span><span class="muted num" id="sp-cpu-v"></span></div><svg id="sp-cpu" aria-label="CPU usage history"></svg></div>
     </div>
-    <p class="ps-sub" style="margin-top:8px;font-size:13px">Sampled every few seconds while this page is open. The dashed line on temperature is where the Pi starts slowing itself down (80&nbsp;°C).</p>
+    <p class="ps-sub" style="margin-top:8px;font-size:13px">Sampled every few seconds while this page is open. The dashed line on temperature is where the Pi starts slowing itself down (176&nbsp;°F).</p>
   </section>
 
   <section class="ps-card" aria-labelledby="cpu-title">
@@ -186,7 +186,10 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
 (function () {
   'use strict';
   var API = '/avian/api/pi-status.php';
-  var TEMP_SOFT = 80, TEMP_HARD = 85;     // Pi firmware throttle points
+  var TEMP_SOFT = 80, TEMP_HARD = 85;     // Pi firmware throttle points, °C (176 / 185 °F)
+  // The Pi reports Celsius; everything on screen is Fahrenheit.
+  function toF(c) { return c * 9 / 5 + 32; }
+  function degF(c) { return c == null ? null : toF(c).toFixed(1) + ' °F'; }
   var HIST_MAX = 120;                     // ~10 minutes at 5 s
   var hist = { temp: [], cpu: [] };
   var prevNet = null, timer = null, period = 5000;
@@ -322,7 +325,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     if (d.board && d.board.model) $('ps-model').textContent = d.board.model + ' · up ' + dur(d.board.uptime_s);
 
     gauge('g-temp', 'Temperature', temp, TEMP_HARD,
-      temp == null ? '–' : temp.toFixed(1) + '°', level(temp, 70, TEMP_SOFT),
+      temp == null ? '–' : toF(temp).toFixed(0) + '°F', level(temp, 70, TEMP_SOFT),
       temp == null ? 'no sensor' : temp >= TEMP_SOFT ? 'throttling range' : temp >= 70 ? 'warm' : 'comfortable');
     gauge('g-cpu', 'CPU', cpu.usage_pct, 100,
       cpu.usage_pct == null ? '–' : Math.round(cpu.usage_pct) + '%', level(cpu.usage_pct, 75, 95),
@@ -351,7 +354,7 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     pill.lastChild.textContent = issues.length ? issues.join(' · ') : 'all good';
 
     // history
-    if (temp != null) hist.temp.push(temp);
+    if (temp != null) hist.temp.push(toF(temp));
     if (cpu.usage_pct != null) hist.cpu.push(cpu.usage_pct);
     if (hist.temp.length > HIST_MAX) hist.temp.shift();
     if (hist.cpu.length > HIST_MAX) hist.cpu.shift();
@@ -383,11 +386,11 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
     } else {
       fl.appendChild(el('li', 'muted', 'Throttle flags need vcgencmd, which this Pi did not answer.'));
     }
-    var pk = [['CPU temperature', temp != null ? temp.toFixed(1) + ' °C' : null]];
-    (d.thermal || []).forEach(function (t) { if (t.c !== temp) pk.push([t.name.replace(/[-_]thermal$/, '') + ' sensor', t.c.toFixed(1) + ' °C']); });
+    var pk = [['CPU temperature', degF(temp)]];
+    (d.thermal || []).forEach(function (t) { if (t.c !== temp) pk.push([t.name.replace(/[-_]thermal$/, '') + ' sensor', degF(t.c)]); });
     if (d.firmware) {
       pk.push(['Core voltage', d.firmware.volts != null ? d.firmware.volts.toFixed(4) + ' V' : null]);
-      pk.push(['Power chip', d.firmware.pmic_temp_c != null ? d.firmware.pmic_temp_c.toFixed(1) + ' °C' : null]);
+      pk.push(['Power chip', degF(d.firmware.pmic_temp_c)]);
       if (thr) pk.push(['Raw throttle code', thr.raw]);
     }
     kv('pwr-kv', pk);
@@ -460,10 +463,10 @@ var p=preference();d.setAttribute('data-theme',p==='light'||p==='dark'?p:systemT
   }
 
   function drawSparks() {
-    spark('sp-temp', hist.temp, 30, TEMP_HARD, '°', TEMP_SOFT);
+    spark('sp-temp', hist.temp, toF(30), toF(TEMP_HARD), '°', toF(TEMP_SOFT));
     spark('sp-cpu', hist.cpu, 0, 100, '%', null);
     var lt = hist.temp[hist.temp.length - 1], lc = hist.cpu[hist.cpu.length - 1];
-    $('sp-temp-v').textContent = lt == null ? '' : lt.toFixed(1) + ' °C · peak ' + Math.max.apply(null, hist.temp).toFixed(1);
+    $('sp-temp-v').textContent = lt == null ? '' : lt.toFixed(1) + ' °F · peak ' + Math.max.apply(null, hist.temp).toFixed(1);
     $('sp-cpu-v').textContent = lc == null ? '' : Math.round(lc) + '% · avg ' +
       Math.round(hist.cpu.reduce(function (a, b) { return a + b; }, 0) / hist.cpu.length) + '%';
   }
